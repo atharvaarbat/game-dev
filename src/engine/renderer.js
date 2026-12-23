@@ -85,6 +85,7 @@ export class Renderer {
       sky: program(gl, S.SKY_VS, S.SKY_FS),
       shadow: program(gl, S.SCENE_VS, S.SHADOW_FS),
       paint: program(gl, S.FULLSCREEN_VS, PAINT_FS),
+      occlusion: program(gl, S.FULLSCREEN_VS, S.OCCLUSION_FS),
       cells: program(gl, S.FULLSCREEN_VS, S.CELLS_FS),
       composite: program(gl, S.FULLSCREEN_VS, S.COMPOSITE_FS),
     };
@@ -121,10 +122,15 @@ export class Renderer {
     // The glyph grids do not depend on render quality, so keep them when only that changed.
     const gridKey = `${w}x${h}@${dpr}:${this.cellCss}`;
     this.scene?.dispose();
+    if (this.litOnly) gl.deleteFramebuffer(this.litOnly);
     // Cells average a 4x4 sample grid, so rendering any finer is wasted work. Painted pixels are
     // built from fewer samples still.
     const s = this.raw ? 1 : Math.min(1, (this.style === 'painted' ? 2.6 : 4) / Math.round(this.cellCss * dpr)) * this.quality;
     this.scene = target(gl, Math.ceil(w * s), Math.ceil(h * s), 2, true);
+    // The same color image without depth or normals attached, so a pass can read those while writing it.
+    this.litOnly = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.litOnly);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.scene.colors[0], 0);
 
     if (gridKey === this.gridKey) return;
     this.gridKey = gridKey;
@@ -360,6 +366,7 @@ export class Renderer {
       gl.bindVertexArray(g.vao);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, g.verts, g.count);
     }
+    this.drawOcclusion(camera);
     if (frame.particles.count) {
       u = setup(progs.particles);
       gl.uniform1i(u.uFine, 1);
@@ -425,6 +432,28 @@ export class Renderer {
     gl.uniform1i(u.uRaw, this.raw ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
+
+  /** Darken corners and contacts in the lit image. Runs before rain, sparks and sky are added. */
+  drawOcclusion(camera) {
+    const { gl, progs, scene } = this, { u } = progs.occlusion, t = Math.tan(camera.fov / 2);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.litOnly);
+    gl.useProgram(progs.occlusion.p);
+    this.bindTextures(u, { uData: scene.colors[1], uDepth: scene.depth });
+    gl.uniform2f(u.uNearFar, camera.near, camera.far);
+    gl.uniform2f(u.uLens, (t * this.w) / this.h, t);
+    gl.uniform3fv(u.uForward, camera.forward);
+    gl.uniform3fv(u.uCamRight, camera.right);
+    gl.uniform3fv(u.uCamUp, camera.up);
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
+    gl.bindVertexArray(this.emptyVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.BLEND);
+    gl.enable(gl.DEPTH_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, scene.fb);
+  }
+
   /** ASCII style: average the 3D image into character cells and pick a glyph for each. */
   drawCells({ camera, weather, worldShift, heroShift }, toScene) {
     const { gl, progs } = this, { u } = progs.cells;

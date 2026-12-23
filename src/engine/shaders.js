@@ -205,6 +205,28 @@ uniform bool uPainted;
 
 ${NOISE}
 ${BEAMS}
+float fbm(vec2 p) { return vnoise(p) * 0.55 + vnoise(p * 2.7 + 3.1) * 0.30 + vnoise(p * 6.3 + 8.7) * 0.15; }
+
+/** Irregular blocks laid in rows: distance to the nearest joint in metres, and a random number per block. */
+vec2 blocks(vec2 p, vec2 size) {
+  p += (vec2(vnoise(p * 3.0), vnoise(p * 3.0 + 17.0)) - 0.5) * 0.07;
+  float row = floor(p.y / size.y), x = p.x / size.x + hash(vec2(row, 1.7)) * 9.0;
+  x += 0.30 * sin(x * 2.1 + row * 2.6);
+  vec2 f = vec2(fract(x), fract(p.y / size.y)), d = min(f, 1.0 - f) * size;
+  return vec2(min(d.x, d.y), hash(vec2(floor(x), row) + 3.3));
+}
+
+/** Tilt a normal as if the surface had height h, from how both change between neighbouring pixels. */
+vec3 bump(vec3 n, float h) {
+  vec3 px = dFdx(vPos), py = dFdy(vPos);
+  float step_ = length(px) + length(py);                   // metres per pixel: relief too small to see fades out
+  vec3 r1 = cross(py, n), r2 = cross(n, px);
+  float det = dot(px, r1);
+  vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2) * smoothstep(0.32, 0.07, step_);
+  float cap = abs(det) * 1.3 / max(length(g), 1e-9);       // no steeper than about 50 degrees
+  return normalize(abs(det) * n - g * min(1.0, cap));
+}
+
 /** Slope of the small rings that raindrops leave on still water. */
 vec2 rainRings(vec2 p) {
   vec2 sum = vec2(0.0);
@@ -261,35 +283,136 @@ void main() {
   vec3 q = vLocal;
   float along = sideX ? q.z : q.x;
 
+  // Surface relief in metres. Each material below shapes it, and the light then falls on the bumps.
+  float h = 0.0;
+  // Which way a slope runs down, for things laid in courses: tiles and thatch.
+  float across = along, down = sideX ? q.x * sign(n.x) : q.z * sign(n.z);
+
   if (vMat == M_GRASS) {
-    alb *= 0.55 + 0.75 * vnoise(q.xz * 0.45) + 0.45 * (vnoise(q.xz * 4.0) - 0.5);
+    float tuft = fbm(q.xz * 3.1), patchy = fbm(q.xz * 0.33 + 4.0);
+    alb *= 0.50 + 0.62 * vnoise(q.xz * 0.45) + 0.62 * (tuft - 0.28);
+    // Dry, sun-bleached areas next to lush ones.
+    alb = mix(alb, alb * vec3(1.38, 1.08, 0.62), smoothstep(0.50, 0.74, patchy) * 0.75);
+    alb = mix(alb, alb * vec3(0.72, 0.96, 0.80), smoothstep(0.46, 0.28, patchy) * 0.75);
+    if (!uBlades) {
+      h = tuft * 0.07;
+      // Turf does not hold on steep banks: bare earth and rock show through.
+      float bare = smoothstep(0.80, 0.62, n.y + (tuft - 0.5) * 0.25) * (uBeamCount > 0 ? 0.0 : 1.0);
+      alb = mix(alb, vec3(0.30, 0.25, 0.19) * (0.6 + 0.8 * fbm(vec2(along * 1.3, q.y * 3.0))), bare * 0.8);
+    }
   } else if (vMat == M_PAVING) {
-    vec2 g = q.xz / vec2(1.7, 1.05);
-    g.x += 0.5 * mod(floor(g.y), 2.0);
-    vec2 f = min(fract(g), 1.0 - fract(g)) * vec2(1.7, 1.05);
-    alb *= (0.62 + 0.55 * hash(floor(g))) * mix(0.3, 1.0, smoothstep(0.03, 0.09, min(f.x, f.y)));
-    alb *= 0.65 + 0.6 * vnoise(q.xz * 0.7);
+    vec2 slab = blocks(q.xz, vec2(1.55, 1.05));
+    float worn = fbm(q.xz * 2.4), joint = smoothstep(0.02, 0.085, slab.x);
+    alb *= (0.66 + 0.50 * slab.y) * (0.70 + 0.55 * worn);
+    alb *= mix(vec3(1.0), vec3(1.10, 1.0, 0.86), step(0.62, fract(slab.y * 7.3)) * 0.8);
+    // A few slabs are cracked right across.
+    float crack = step(0.72, fract(slab.y * 13.7)) * smoothstep(0.035, 0.0, abs(vnoise(q.xz * 1.5 + slab.y * 40.0) - 0.5));
+    alb *= 1.0 - 0.5 * crack;
+    // Moss and earth fill the joints.
+    alb = mix(mix(vec3(0.07, 0.065, 0.06), vec3(0.10, 0.15, 0.06), smoothstep(0.35, 0.6, vnoise(q.xz * 0.8)) * (1.0 - uSnow)), alb, joint);
+    h = joint * 0.035 + slab.y * 0.012 + worn * 0.012 - crack * 0.012;
     // Wet stone darkens; dips fill into mirrors that catch every lantern.
     float puddle = smoothstep(0.50, 0.60, vnoise(q.xz * 0.42 + 7.0)) * smoothstep(0.25, 0.8, uWet) * step(0.9, n.y);
     alb *= 1.0 - uWet * (0.22 + 0.38 * puddle);
     gloss = uWet * (0.10 + 0.75 * puddle);
+    h *= 1.0 - puddle;
     vec2 tilt = rainRings(q.xz) * 0.35 + (vnoise(q.xz * 6.0 + uTime * 0.3) - 0.5) * 0.07;
     n = normalize(n + vec3(tilt.x, 0.0, tilt.y) * puddle);
-  } else if (vMat == M_STONE || vMat == M_PLASTER) {
-    alb *= 0.7 + 0.55 * vnoise(vec2(along, q.y + q.z) * 2.6);
+  } else if (vMat == M_STONE) {
+    // Weathered rock: big stains, a rough grain and lichen.
+    vec2 p = abs(n.y) > 0.75 ? q.xz : vec2(along, q.y);
+    float rough = fbm(p * 5.5 + q.y), stain = fbm(p * 1.3 + 9.0);
+    alb *= (0.52 + 0.55 * stain) * (0.68 + 0.62 * rough);
+    alb *= 1.0 - 0.35 * smoothstep(0.045, 0.0, abs(vnoise(p * 2.1 + 5.0) - 0.5));
+    h = rough * 0.05 + stain * 0.05;
+  } else if (vMat == M_MASONRY) {
+    bool top = abs(n.y) > 0.7;
+    vec2 p = top ? q.xz : vec2(along + n.x * 0.3, q.y);
+    vec2 slab = blocks(p, top ? vec2(1.1, 0.75) : vec2(0.68, 0.34));
+    float rough = fbm(p * 5.0), joint = smoothstep(0.004, 0.05, slab.x);
+    alb *= (0.60 + 0.55 * slab.y) * (0.66 + 0.62 * rough);
+    alb *= mix(vec3(1.0), vec3(1.12, 1.02, 0.86), fract(slab.y * 5.7) * 0.8);
+    alb *= mix(0.30, 1.0, joint);
+    h = joint * 0.045 + slab.y * 0.015 + rough * 0.025;
+  } else if (vMat == M_PLASTER) {
+    // Lime plaster over clay: trowel marks, rain streaks, hairline cracks, and spots where it has fallen off.
+    vec2 p = vec2(along, q.y);
+    float trowel = fbm(p * vec2(1.6, 2.6)), streak = vnoise(vec2(along * 4.3, q.y * 0.45));
+    alb *= 0.74 + 0.36 * trowel;
+    alb *= mix(vec3(1.0), vec3(0.80, 0.74, 0.64), smoothstep(0.52, 0.85, streak) * 0.75);
+    float crack = smoothstep(0.022, 0.0, abs(vnoise(p * 0.9 + 3.0) + 0.25 * vnoise(p * 4.0) - 0.62));
+    float bare = smoothstep(0.80, 0.825, fbm(p * 0.95 + 21.0) + 0.10 * vnoise(p * 7.0));
+    vec3 clay = vec3(0.36, 0.25, 0.17) * (0.6 + 0.7 * vnoise(p * vec2(3.0, 12.0)));
+    alb = mix(alb * (1.0 - 0.45 * crack), clay, bare);
+    h = trowel * 0.018 - crack * 0.01 - bare * 0.035;
+  } else if (vMat == M_CERAMIC) {
+    float ring = sin(q.y * 46.0), glaze = smoothstep(0.02, 0.10, q.y - 0.02 + 0.22 * (vnoise(vec2(atan(q.z, q.x) * 3.0, 1.0)) - 0.5));
+    alb *= 0.78 + 0.4 * vnoise(vec2(along * 5.0, q.y * 9.0));
+    alb = mix(alb, alb * vec3(0.50, 0.46, 0.48), glaze);        // dark glaze that ran down from the neck
+    h = ring * 0.003;
+    gloss = 0.12 + 0.40 * glaze;
   } else if (vMat == M_WOOD || vMat == M_LACQUER) {
-    alb *= 0.72 + 0.5 * vnoise(vec2(along * 7.0, q.y * 1.4));
+    // Grain follows the long side as far as can be told: up walls and posts, along flat tops.
+    vec2 p = abs(n.y) > 0.7 ? q.xz * vec2(1.4, 9.0) : vec2(along * 9.0, q.y * 1.4);
+    float grain = vnoise(p + 2.0 * vnoise(q.xz * 0.8 + q.y)), split = smoothstep(0.07, 0.0, abs(vnoise(p * vec2(0.8, 0.5) + 13.0) - 0.5));
+    if (vMat == M_WOOD) {
+      alb *= 0.60 + 0.62 * grain;
+      alb *= 1.0 - 0.30 * split;
+      h = grain * 0.014 - split * 0.014;
+    } else {
+      // Lacquer is smooth, faded in the open and worn through to bare wood here and there.
+      float worn = smoothstep(0.66, 0.78, fbm(vec2(along, q.y) * 3.4 + 5.0));
+      alb *= 0.80 + 0.34 * vnoise(vec2(along, q.y) * 2.2);
+      alb = mix(alb, vec3(0.30, 0.22, 0.17) * (0.6 + 0.7 * grain), worn * 0.7);
+      gloss = 0.22 * (1.0 - worn);
+      h = -worn * 0.01;
+    }
+  } else if (vMat == M_PLANKS) {
+    // Boards 24 cm wide: upright on walls, side by side on floors and lids.
+    float s = (abs(n.y) > 0.7 ? q.x : along) * 4.1 + 0.5, run = abs(n.y) > 0.7 ? q.z : q.y, id = hash(vec2(floor(s), 3.0));
+    float gap = smoothstep(0.02, 0.10, min(fract(s), 1.0 - fract(s))), grain = vnoise(vec2(s * 3.6 + id * 9.0, run * 1.3 + id * 20.0));
+    float knot = smoothstep(0.10, 0.02, length(vec2(fract(s) - 0.3 - 0.4 * id, (fract(run * 0.55 + id * 5.0) - 0.5) * 3.0)));
+    alb *= (0.62 + 0.55 * id) * (0.66 + 0.55 * grain) * (1.0 - 0.45 * knot) * mix(0.28, 1.0, gap);
+    alb = mix(alb, vec3(dot(alb, vec3(0.33))) * vec3(1.02, 1.0, 0.96), 0.30 * fract(id * 7.0));     // some have gone grey
+    h = gap * 0.025 + grain * 0.010 + id * 0.012;
+  } else if (vMat == M_BARK) {
+    float turn = sideX ? q.z : q.x, rough = vnoise(vec2(turn * 13.0 + vnoise(q.xy * 2.0) * 2.5, q.y * 2.3));
+    float furrow = smoothstep(0.16, 0.55, rough);
+    alb *= mix(0.42, 1.18, furrow) * (0.72 + 0.5 * vnoise(q.xz * 3.0 + q.y * 1.7));
+    h = furrow * 0.05;
   } else if (vMat == M_ROOF) {
-    float rib = abs(fract((sideX ? q.z : q.x) * 1.25) - 0.5) * 2.0;
-    float course = fract((sideX ? q.x : q.z) * 1.7);
-    alb *= mix(0.45, 1.25, smoothstep(0.15, 0.75, rib)) * mix(0.65, 1.1, course);
+    // Round cover tiles over the joints between flat pan tiles, laid in overlapping courses.
+    float s = across * 2.35, run = down * 2.5, side = abs(fract(s) - 0.5) * 2.0, lip = fract(run);
+    float cover = sqrt(max(0.0, 1.0 - pow((1.0 - side) / 0.46, 2.0)));
+    float id = hash(vec2(floor(s + (cover > 0.0 ? 0.5 : 0.0)) + (cover > 0.0 ? 50.0 : 0.0), floor(run)));
+    alb *= mix(0.62, 1.12, max(cover, 0.25 * (1.0 - side))) * (0.74 + 0.48 * id) * mix(0.50, 1.10, smoothstep(0.0, 0.22, lip));
+    alb *= 1.0 + 0.35 * smoothstep(0.80, 0.97, lip);
+    alb *= 0.72 + 0.50 * fbm(q.xz * 0.8 + 2.0);
+    h = cover * 0.085 + lip * 0.045;
+    gloss = 0.10;
   } else if (vMat == M_DIRT) {
-    alb *= 0.62 + 0.5 * vnoise(q.xz * 1.1) + 0.35 * (vnoise(q.xz * 6.0) - 0.5);
+    float lumps = fbm(q.xz * 2.2), grit = vnoise(q.xz * 11.0);
+    alb *= 0.48 + 0.58 * vnoise(q.xz * 1.1) + 0.34 * (lumps - 0.4) + 0.24 * (grit - 0.5);
+    // Trodden earth: pale and smooth where feet pass, with gravel pressed into it.
+    vec2 g = q.xz * 3.4, i = floor(g);
+    float pick = hash(i + 31.0), size = 0.12 + 0.26 * fract(pick * 17.0);
+    float pebble = step(0.70 + 0.28 * vnoise(q.xz * 0.6 + 40.0), pick) * smoothstep(size, size * 0.55, length((fract(g) - 0.5 - (vec2(fract(pick * 7.0), fract(pick * 29.0)) - 0.5) * 0.4) * vec2(1.0, 0.8 + 0.5 * fract(pick * 3.0))));
+    alb = mix(alb, vec3(0.40, 0.38, 0.36) * (0.6 + 0.8 * fract(pick * 11.0)), pebble * 0.55);
+    h = lumps * 0.07 + pebble * 0.022;
     gloss = uWet * 0.15 * step(0.55, vnoise(q.xz * 0.9));
   } else if (vMat == M_THATCH) {
-    alb *= (0.55 + 0.75 * vnoise(vec2(along * 9.0, (q.y + (sideX ? q.x : q.z)) * 1.3))) * mix(0.7, 1.05, fract(q.y * 2.2));
+    // Reed in thick overlapping layers, each ending in a ragged lip that shades the one below.
+    float straw = vnoise(vec2(across * 17.0, (q.y + down) * 1.6)), clump_ = vnoise(vec2(across * 3.2, down * 0.9));
+    float run = down * 1.25 + (straw - 0.5) * 0.16 + (clump_ - 0.5) * 0.18, lip = fract(run);
+    if (abs(n.y) < 0.25) lip = 0.7;
+    alb *= (0.52 + 0.80 * straw) * (0.72 + 0.5 * clump_) * mix(0.52, 1.08, smoothstep(0.0, 0.28, lip));
+    alb = mix(alb, alb * vec3(0.62, 0.66, 0.66), smoothstep(0.45, 0.8, fbm(q.xz * 0.6 + 6.0)) * 0.8);    // old, grey reed
+    h = lip * 0.05 + straw * 0.035;
   } else if (vMat == M_BAMBOO) {
-    alb *= mix(0.35, 1.0, smoothstep(0.02, 0.10, abs(fract(q.y * 1.7) - 0.5)));
+    float node = abs(fract(q.y * 1.7) - 0.5);
+    alb *= mix(0.40, 1.0, smoothstep(0.02, 0.07, node)) * (1.0 + 0.35 * smoothstep(0.13, 0.08, node));
+    alb *= mix(vec3(1.0), vec3(1.25, 1.08, 0.70), vnoise(q.xz * 1.7 + q.y * 0.15));
+    gloss = 0.14;
   } else if (vMat == M_PAPER) {
     vec2 g = abs(fract(vec2(along * 3.0, q.y * 2.6)) - 0.5);
     float lattice = 1.0 - smoothstep(0.34, 0.42, max(g.x, g.y));
@@ -329,13 +452,32 @@ void main() {
     alb *= mix(0.28, 1.1, smoothstep(0.15, 0.5, spoke)) * mix(0.40, 1.08, smoothstep(0.15, 0.5, fract(r * 7.7)));
   } else if (vMat == M_METAL) {
     gloss = 0.6;
+    if (!uFine) {
+      float rust = smoothstep(0.50, 0.75, fbm(vec2(along, q.y) * 5.0));
+      alb = mix(alb, vec3(0.34, 0.17, 0.09), rust * 0.6);
+      gloss *= 1.0 - rust * 0.8;
+    }
+  } else if (vMat == M_CLOTH && !uFine) {
+    alb *= 0.84 + 0.30 * vnoise(vec2(along * 3.0, q.y * 5.0));
   }
-  if (!uFine && (vMat == M_ROOF || vMat == M_STONE || vMat == M_WOOD)) { gloss = uWet * 0.22; alb *= 1.0 - uWet * 0.18; }
+  bool masonry = vMat == M_STONE || vMat == M_MASONRY, timber = vMat == M_WOOD || vMat == M_PLANKS || vMat == M_BARK;
+  vec3 base = n;                            // snow and moss go by the true slope, not by the bumps
+  if (!uFine) {
+    if (h != 0.0) n = bump(n, h);
+    // Moss gathers on what faces up and stays damp.
+    if (masonry || vMat == M_ROOF || vMat == M_BARK || vMat == M_THATCH) {
+      float grow = smoothstep(0.56, 0.74, fbm(q.xz * 1.5 + q.y * 0.8 + 30.0)) * smoothstep(0.15, 0.75, base.y);
+      grow *= (masonry ? 0.85 : vMat == M_BARK ? 0.7 : 0.45) * (1.0 - uSnow);
+      alb = mix(alb, vec3(0.15, 0.22, 0.07) * (0.6 + 0.9 * vnoise(q.xz * 9.0 + q.y * 5.0)), grow);
+      gloss *= 1.0 - grow;
+    }
+    if (vMat == M_ROOF || masonry || timber) { gloss = max(gloss * (1.0 - uSnow), uWet * 0.24); alb *= 1.0 - uWet * 0.20; }
+  }
 
   // Snow settles on whatever faces up, with ragged edges.
   int mat = vMat;
   if (uSnow > 0.0 && !uFine && vMat != M_WATER && vMat != M_FIRE && vMat != M_PAPER && vMat != M_CLOTH) {
-    float cover = uSnow * smoothstep(0.50, 0.72, n.y + (vnoise(q.xz * 2.3 + q.y) - 0.5) * 0.35);
+    float cover = uSnow * smoothstep(0.50, 0.72, base.y + (vnoise(q.xz * 2.3 + q.y) - 0.5) * 0.35);
     if (vMat == M_PAVING || vMat == M_DIRT) cover *= smoothstep(0.42, 0.62, vnoise(q.xz * 0.6 + 3.0));
     if (vMat == M_GRASS) cover = uBlades ? cover * 0.4 : uSnow;
     alb = mix(alb, vec3(0.70, 0.76, 0.88) * (0.78 + 0.34 * vnoise(q.xz * 0.8) + 0.16 * vnoise(q.xz * 5.0)), cover);
@@ -496,6 +638,48 @@ void main() {
   c = mix(1.0 - exp(-c * 1.9), c / max(top, 1e-4) * (1.0 - exp(-top * 1.9)), 0.6);
   oColor = vec4(sqrt(c), 1.0);
   oData = vec4(0.5, 1.0, 0.5, float(${MAT.SKY}) / 255.0);
+}`;
+
+/**
+ * Contact shading. Corners, eaves and the ground under things get less light from the sky, which
+ * is what seats an object on the ground. Multiplied straight onto the lit color.
+ */
+export const OCCLUSION_FS = `${HEAD}
+uniform sampler2D uData, uDepth;
+uniform vec3 uForward, uCamRight, uCamUp;
+uniform vec2 uNearFar, uLens;
+out vec4 oColor;
+${BAYER}
+int tag(ivec2 t) { return int(texelFetch(uData, t, 0).a * 255.0 + 0.5); }
+/** Position relative to the eye, in world axes. */
+vec3 place(ivec2 t, vec2 size) {
+  float d = texelFetch(uDepth, t, 0).r * 2.0 - 1.0, z = 2.0 * uNearFar.x * uNearFar.y / (uNearFar.y + uNearFar.x - d * (uNearFar.y - uNearFar.x));
+  vec2 p = ((vec2(t) + 0.5) / size * 2.0 - 1.0) * uLens;
+  return (uForward + uCamRight * p.x + uCamUp * p.y) * z;
+}
+void main() {
+  const float REACH = 0.95;                 // metres
+  const int N = 12;
+  ivec2 t = ivec2(gl_FragCoord.xy), whole = textureSize(uDepth, 0);
+  int m = tag(t);
+  oColor = vec4(1.0);
+  if (m >= 128 || m == 0 || m == ${MAT.PAPER} || m == ${MAT.FIRE} || m == ${MAT.WATER} || m == ${MAT.SKY}) return;
+  vec2 size = vec2(whole);
+  vec3 at = place(t, size), n = texelFetch(uData, t, 0).xyz * 2.0 - 1.0;
+  float z = dot(at, uForward), wide = min(REACH / (uLens.y * z) * size.y * 0.5, size.y * 0.12);
+  if (wide < 1.5) return;
+  float spin = bayer4(t) * 6.2832, sum = 0.0;
+  for (int i = 0; i < N; i++) {
+    float k = (float(i) + 0.5) / float(N), a = spin + float(i) * 2.39996;
+    ivec2 s = t + ivec2(round(vec2(cos(a), sin(a)) * wide * k));
+    if (any(lessThan(s, ivec2(0))) || any(greaterThanEqual(s, whole))) continue;
+    vec3 v = place(s, size) - at;
+    float d2 = dot(v, v), near = max(0.0, 1.0 - d2 / (REACH * REACH));
+    sum += max(0.0, dot(v, n) - 0.035) / (d2 + 0.02) * near * near;
+  }
+  float open = clamp(1.0 - sum / float(N) * 1.55, 0.0, 1.0);
+  if (m == ${MAT.GRASS} || m == ${MAT.FOLIAGE}) open = mix(1.0, open, 0.75);
+  oColor = vec4(mix(vec3(0.30, 0.31, 0.37), vec3(1.0), open), 1.0);
 }`;
 
 export const SHADOW_FS = `${HEAD}

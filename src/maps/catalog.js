@@ -29,7 +29,7 @@ export const CATALOG = {
     /** w: width. dark: index of an unlit window. */
     build(k, { w = 30, dark = -1 }) {
       const { mb, C } = k, z0 = -3.5, z1 = 3.5, floor = 0.5, top = 3.9;
-      mb.paint(MAT.STONE, C.darkStone);
+      mb.paint(MAT.MASONRY, C.darkStone);
       k.solid(0, floor / 2, 0.5, w + 2.4, floor, 9.4);
       k.solid(0, 0.13, 5.45, 5, 0.26, 0.7);
       mb.paint(MAT.PLASTER, C.plaster);
@@ -58,7 +58,7 @@ export const CATALOG = {
     /** roof: 'thatch' | 'tile'. lit: windows glow. */
     build(k, { w = 6, d = 5, roof = 'thatch', lit = true }) {
       const { mb, C } = k, h = 2.7, z = d / 2;
-      mb.paint(MAT.STONE, C.darkStone);
+      mb.paint(MAT.MASONRY, C.darkStone);
       k.solid(0, 0.1, 0.25, w + 0.6, 0.3, d + 1.1);
       mb.paint(MAT.PLASTER, C.plaster);
       k.solid(0, 0.25 + h / 2, 0, w, h, d);
@@ -88,7 +88,7 @@ export const CATALOG = {
     /** floors: number of storeys. */
     build(k, { floors = 3 }) {
       const { mb, C } = k;
-      mb.paint(MAT.STONE, C.darkStone);
+      mb.paint(MAT.MASONRY, C.darkStone);
       k.solid(0, 0.3, 0, 8, 0.6, 8);
       let y = 0.6;
       for (const i of range(floors)) {
@@ -113,7 +113,7 @@ export const CATALOG = {
     group: 'Buildings', level: true, fixed: true, size: () => [5, 6],
     build(k) {
       const { mb, C } = k;
-      mb.paint(MAT.STONE, C.darkStone);
+      mb.paint(MAT.MASONRY, C.darkStone);
       k.solid(0, 0.2, 0, 4.4, 0.6, 4.4);
       k.solid(0, 0.1, 2.5, 1.8, 0.3, 0.8);
       mb.paint(MAT.WOOD, C.wood);
@@ -234,7 +234,7 @@ export const CATALOG = {
       const { mb, C } = k, n = Math.max(1, Math.round(length / 2)), step = length / n;
       for (const i of range(n)) {
         const x = (i + 0.5) * step - length / 2, y = Math.min(k.ground(x - step / 2, 0), k.ground(x + step / 2, 0));
-        mb.paint(MAT.STONE, C.stone);
+        mb.paint(MAT.MASONRY, C.stone);
         k.solid(x, y + 0.2, 0, step + 0.04, 0.9, 0.62);
         mb.paint(MAT.PLASTER, C.plaster);
         k.solid(x, y + 1.35, 0, step + 0.02, 1.5, 0.42);
@@ -343,7 +343,7 @@ export const CATALOG = {
     group: 'Details', size: () => box(2.2),
     build(k) {
       const { mb, C } = k;
-      mb.paint(MAT.STONE, C.stone).lathe([[0.85, -0.2], [0.85, 0.75], [0.62, 0.75], [0.62, 0.1], [0, 0.1]], 12);
+      mb.paint(MAT.MASONRY, C.stone).lathe([[0.85, -0.2], [0.85, 0.75], [0.62, 0.75], [0.62, 0.1], [0, 0.1]], 12);
       mb.paint(MAT.WOOD, C.wood);
       for (const s of [-1, 1]) mb.box(s * 0.85, 1.25, 0, 0.14, 2.6, 0.14);
       mb.beam([-0.95, 2.1, 0], [0.95, 2.1, 0], 0.07).beam([0, 2.05, 0], [0, 1.15, 0], 0.02);

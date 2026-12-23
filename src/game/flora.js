@@ -72,7 +72,7 @@ function boughs(mb, rand, x, y, z, h, leaf, detail) {
 /** Grow one tree. `detail` below 1 thins it out for distant forest. Returns the canopy so leaves can fall from it. */
 export function growTree(mb, rand, x, y, z, h, name, detail = 1) {
   const kind = KINDS[name], bark = kind.bark ?? BARK, tips = [];
-  const wood = () => mb.paint(MAT.WOOD, bark);
+  const wood = () => mb.paint(MAT.BARK, bark);
 
   const limb = (from, dir, len, r, depth) => {
     let p = from, d = dir;

@@ -27,6 +27,10 @@ const defs = [
   ['DIRT', '.,\':;`/\\(%&', false],
   ['SKY', '.,\'`:;!/\\()', false],
   ['THATCH', '.\'/|\\!lIWM#', false],
+  ['MASONRY', '.,:;/\\!i[]IH%N#', true],      // stone laid in courses, with joints
+  ['PLANKS', '.:!|/\\il1tTfFE', true],        // boards side by side
+  ['BARK', '.:;!|/\\(){}iY%', true],
+  ['CERAMIC', '.:/\\ocCO08', false],
 ];
 
 export const MATERIALS = defs.map(([name, chars, edges], id) => ({ id, name, chars, edges }));
@@ -35,7 +39,7 @@ export const MAT = Object.fromEntries(MATERIALS.map((m) => [m.name, m.id]));
 
 /** Broad family of a material, for how it sounds when hit or walked on. */
 export function family(mat) {
-  if ([MAT.WOOD, MAT.LACQUER, MAT.BAMBOO, MAT.FOLIAGE, MAT.PLASTER, MAT.PAPER].includes(mat)) return 'wood';
+  if ([MAT.WOOD, MAT.PLANKS, MAT.BARK, MAT.LACQUER, MAT.BAMBOO, MAT.FOLIAGE, MAT.PLASTER, MAT.PAPER].includes(mat)) return 'wood';
   if (mat === MAT.CLOTH || mat === MAT.THATCH) return 'soft';
   return mat === MAT.METAL ? 'metal' : 'stone';
 }
