@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASCII Ronin</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; background: #030406; overflow: hidden; }
+  body { font: 13px/1.5 "Cascadia Mono", Consolas, Menlo, monospace; color: #c9c6d6; }
+  #game { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+  #hint { position: fixed; left: 16px; bottom: 14px; margin: 0; padding: 6px 10px; background: #030406d9; pointer-events: none; }
+  #hint b { color: #f0a552; font-weight: 700; }
+  #error { position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; max-width: 40ch; padding: 24px; background: #030406; }
+  #veil { position: fixed; inset: 0; background: #030406; opacity: 0; pointer-events: none; transition: opacity .32s ease; }
+  #veil.dark { opacity: 1; }
+  #title { position: fixed; left: 0; right: 0; top: 16vh; margin: 0; text-align: center; font-size: 30px; font-weight: 700; color: #ecdcc4; text-shadow: 0 0 14px #030406, 0 0 4px #030406; opacity: 0; pointer-events: none; }
+  #title.show { animation: title 3.6s ease both; }
+  @keyframes title { 0%, 100% { opacity: 0; } 14%, 70% { opacity: 1; } }
+  button, select, input { font: inherit; color: #ecdcc4; background: #14161f; border: 1px solid #3a3d4d; padding: 6px 10px; }
+  button { cursor: pointer; }
+  button:hover { background: #22253a; border-color: #f0a552; }
+  :focus-visible { outline: 2px solid #f0a552; outline-offset: 1px; }
+  #editor { position: fixed; right: 16px; top: 16px; width: 270px; padding: 14px; background: #030406ee; border: 1px solid #3a3d4d; }
+  #editor h2, #maps h2 { margin: 0 0 10px; font-size: 15px; color: #f0a552; }
+  #editor select { width: 100%; }
+  #editor p { margin: 10px 0; }
+  #editor .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  #editor output { display: block; min-height: 3em; margin-top: 10px; color: #f0a552; }
+  #maps { width: min(560px, calc(100vw - 48px)); max-height: calc(100vh - 64px); overflow: auto; padding: 22px; color: inherit; background: #070810; border: 1px solid #3a3d4d; }
+  #maps::backdrop { background: #030406b0; }
+  #maps ul { list-style: none; margin: 0 0 22px; padding: 0; display: grid; gap: 8px; }
+  #maps li { display: flex; gap: 8px; }
+  #maps li button:first-child { flex: 1; text-align: left; padding: 9px 12px; }
+  #maps li b { display: block; color: #ecdcc4; }
+  #maps li span { color: #a5a2b4; }
+  #maps .random { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 0; }
+  #maps label { display: grid; gap: 3px; color: #a5a2b4; }
+  #maps input[type=number] { width: 9ch; }
+  #maps .later { margin-top: 22px; }
+  #maps input[type=range] { width: 100%; padding: 0; accent-color: #f0a552; }
+  #maps .close { position: absolute; right: 22px; top: 16px; }
+  @media (prefers-reduced-motion: reduce) { #veil { transition: none; } }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<p id="hint"><b>WASD</b> move  <b>Shift</b> run  <b>Space</b> jump  <b>Click</b>/<b>J</b> slash  <b>C</b> camera  <b>F</b> style  <b>M</b> maps  <b>E</b> edit map  <b>R</b> weather  <b>N</b> sound  <b>V</b> raw 3D  <b>[ ]</b> glyph size  <b>H</b> hide</p>
+<h1 id="title" aria-live="polite"></h1>
+<aside id="editor" aria-label="Map editor" hidden>
+  <h2>Map editor</h2>
+  <select aria-label="Object to place"></select>
+  <p>Click to place, right-click to remove. Walk to reach other parts of the map. <b>Q</b> turns.</p>
+  <div class="row">
+    <button type="button" data-do="turn">Turn</button><button type="button" data-do="undo">Undo</button>
+    <button type="button" data-do="save">Save map</button><button type="button" data-do="copy">Copy data</button>
+  </div>
+  <output></output>
+  <button type="button" data-do="close">Close editor</button>
+</aside>
+<div id="veil"></div>
+<dialog id="maps" aria-labelledby="maps-title">
+  <form method="dialog"><button class="close">Close</button></form>
+  <h2 id="maps-title">Choose a map</h2>
+  <ul></ul>
+  <h2>Random map</h2>
+  <form class="random">
+    <label>Theme <select name="theme"></select></label>
+    <label>Number <input name="seed" type="number" min="1" placeholder="any"></label>
+    <button>Generate</button>
+  </form>
+  <h2 class="later">Picture</h2>
+  <label>Style <select id="style"><option value="ascii">ASCII characters</option><option value="painted">Painted</option></select></label>
+  <h2 class="later">Sound</h2>
+  <label class="slide">Volume <input id="volume" type="range" min="0" max="1" step="0.05"></label>
+</dialog>
+<div id="error" role="alert" hidden></div>
+<script type="module" src="/src/game/main.js"></script>
+</body>
+</html>

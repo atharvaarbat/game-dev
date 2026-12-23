@@ -1,0 +1,42 @@
+export default {
+  id: 'temple', name: 'Moonlit Temple', blurb: 'A rain-soaked courtyard, a koi pond and a path of red gates.', seed: 7,
+  bounds: { x0: -30, x1: 30, z0: -20, z1: 31 },
+  start: { x: 0, z: 0 }, look: 'night',
+  weather: { kind: 'rain', start: true },
+  ponds: [{ x: -9, z: 14, r: 6, koi: true }],
+  floors: [{ x: 0, z: -1.7, w: 34, d: 10.8 }],
+  paths: [
+    { points: [[3, 4.5], [3, 21], [3.5, 28]], width: 1.6, style: 'stones' },
+    { points: [[-17.4, 14], [-18.4, 14]], width: 1.4, style: 'stones' },
+    { points: [[17, -1], [23, 0], [28, 1]], width: 2, style: 'dirt' },
+  ],
+  objects: [
+    { type: 'hall', x: 0, z: -11.5, w: 30, dark: 6 },
+    { type: 'pagoda', x: -22.5, z: -9 },
+    { type: 'shrine', x: -21, z: 14, turn: 90 },
+    { type: 'fence', x: -8, z: 4.6, length: 18, lamps: 3 }, { type: 'fence', x: 11, z: 4.6, length: 12, lamps: 3 },
+    { type: 'torii', x: 3, z: 9, lantern: true }, { type: 'torii', x: 3, z: 13, curtain: true }, { type: 'torii', x: 3, z: 17, lantern: true },
+    { type: 'bridge', x: -9, z: 14, length: 14.8 },
+    ...[[-9, 1.6], [9, 1.6], [-1, 6.5], [7, 6.5], [-17.8, 10.4], [-17.8, 17.6], [0.6, 20], [5.8, 20]].map(([x, z]) => ({ type: 'lantern', x, z })),
+    { type: 'lanternLine', x: -7.2, z: -1.8, length: 10.6, turn: 90, posts: 'left' },
+    { type: 'lanternLine', x: 11, z: -1.8, length: 10.6, turn: 90, posts: 'left' },
+    { type: 'banner', x: -0.1, z: 5.6 }, { type: 'banner', x: 5.9, z: 5.6 },
+    { type: 'banner', x: -13.2, z: -5.4, color: 'blue' }, { type: 'banner', x: 14.6, z: -5.4, color: 'blue' },
+    { type: 'campfire', x: 14, z: 14 }, { type: 'woodpile', x: 11.6, z: 11.4, turn: 30 },
+    ...[[-14.5, 7.5, 6.5, 'sakura'], [19.5, 8, 7, 'maple'], [9.5, 22, 5.5, 'pine'], [-4, 24, 7, 'maple'], [22, 18, 6.5, 'pine'], [-14, 22.5, 5.5, 'pine'],
+      [21, -5, 7, 'oak'], [-27, 3, 7, 'pine'], [26, -11, 7, 'pine'], [8.5, 9.5, 5.2, 'sakura'], [-1.6, 18.4, 6.4, 'willow'], [-19.5, -1.5, 6, 'oak']]
+      .map(([x, z, h, kind]) => ({ type: 'tree', x, z, h, kind })),
+    ...[[-2.2, 10.2, 0.8], [-15.3, 18.9, 1.0], [-4.2, 20.4, 0.7], [17.5, 17, 1.1], [23, 4.5, 1.2], [-25, 19, 0.9]].map(([x, z, r]) => ({ type: 'rock', x, z, r })),
+    ...[['chest', 6.2, -3.6, 0.9], ['chest', 7.2, -3.7, 0.9], ['crate', 6.7, -3.65, 0.8, 1.13], ['crate', 7.3, -2.6, 0.7],
+      ['stone', 3.6, -2.9, 0.6], ['stone', 4.3, -3.0, 0.6], ['stone', -9.5, -3.6, 0.7], ['stone', -3.6, 10.2, 0.55],
+      ['chest', -8.4, -4.0, 0.85], ['chest', 17.2, 13.2, 0.8], ['crate', -6, -4, 0.9], ['crate', -6.1, -3, 0.7], ['crate', 16.2, 12.6, 0.8], ['crate', 16.3, 13.6, 0.8],
+      ['crate', -3.4, 9.2, 0.8], ['jar', -5.0, -4.3, 0.75], ['jar', -4.4, -3.7, 0.6], ['jar', 8.3, -4.1, 0.75], ['jar', 8.7, -3.4, 0.6],
+      ['jar', 2.6, -4.9, 0.7], ['jar', -2.6, -4.9, 0.7], ['jar', -13.4, -4.2, 0.8], ['jar', -12.7, -3.6, 0.65]]
+      .map(([type, x, z, size, level = 0]) => ({ type, x, z, size, level })),
+  ],
+  scatter: [
+    { type: 'bamboo', count: 130, area: 'edge', gap: 0.1, h: [5, 8] },
+    { type: 'bamboo', count: 24, area: [-28, 21, -18, 30], gap: 0.3, h: [5, 8] },
+  ],
+  exits: [{ x: 3.5, z: 28.5, to: 'village' }, { x: 27.5, z: 1, turn: 90, to: 'graves' }],
+};
