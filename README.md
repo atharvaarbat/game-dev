@@ -30,6 +30,9 @@ A 3D browser game drawn entirely with ASCII characters. No engine, no libraries,
    hero. The static level is cached; moving objects are added each frame.
 2. **3D scene**: moon, up to 12 lamps, glow in damp air, light through cloth and leaves, and
    lamp reflections in water. Outputs lit color, normals, material id and depth, in perspective.
+   Every material shapes a small height field (tile courses, stone joints, plaster cracks, bark), and the light
+   falls on those bumps. A **contact shading** pass (`OCCLUSION_FS`) then darkens corners, eaves and the ground
+   under things.
 3. **Cells**: each character cell reads 4x6 samples and folds them into 2x3 zones. The glyph
    whose ink best matches those zones, in density and in layout, wins. Sobel over depth and
    normals swaps silhouettes for `| / - \`. This runs twice: a large grid for the world and a
@@ -69,6 +72,9 @@ export default {
 
 - **Add a map:** put a file in `src/maps/library/` and list it in `src/maps/index.js`.
 - **Add an object type:** add an entry to `src/maps/catalog.js`. It then works in maps, scatter rules and the editor.
+- **Small ground detail** (fallen leaves, pebbles, wildflowers, ferns, mushrooms) is added to every map by
+  `src/maps/litter.js`. `BLOOMS` there sets which flowers go with which look.
+- **Shared building pieces** such as rafters, brackets, railings, barrels and boulders are in `src/maps/parts.js`.
 - **Add a random theme:** add a recipe to `THEMES` in `src/maps/generate.js`. The same theme and number
   always give the same map, and layouts with an unreachable gate are thrown away.
 - **Link straight to a map:** `http://localhost:5173/#village` or `#random-winter-4`.

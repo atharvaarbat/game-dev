@@ -11,17 +11,29 @@ const SHADOW_HALF = 26;
 const SHADOW_SNAP = 2;   // metres the hero moves before static shadows are redrawn
 const LAMP_TILE = 320;       // shadow resolution of one cube face of one lantern
 
-function program(gl, vs, fs) {
-  const p = gl.createProgram();
-  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(`Shader: ${gl.getShaderInfoLog(s)}`);
-    gl.attachShader(p, s);
+/**
+ * Compile a set of programs, { name: [vertex, fragment] }. All of them are started before any is asked for
+ * its result, because asking waits: this way the browser can work on them side by side.
+ */
+export function compile(gl, sources) {
+  const jobs = Object.entries(sources).map(([name, [vs, fs]]) => {
+    const p = gl.createProgram(), shaders = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([type, src]) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      gl.attachShader(p, s);
+      return s;
+    });
+    gl.linkProgram(p);
+    return { name, p, shaders };
+  });
+  return Object.fromEntries(jobs.map(({ name, p, shaders }) => [name, finish(gl, name, p, shaders)]));
+}
+
+function finish(gl, name, p, shaders) {
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+    throw new Error(`Shader "${name}": ${shaders.map((s) => gl.getShaderInfoLog(s)).join(' ')} ${gl.getProgramInfoLog(p)}`);
   }
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Program: ${gl.getProgramInfoLog(p)}`);
   const u = {};
   for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
     const name = gl.getActiveUniform(p, i).name.replace('[0]', '');
@@ -77,18 +89,18 @@ export class Renderer {
     this.style = 'ascii';        // or 'painted'
     this.quality = 1;
     this.cellCss = 4;
-    this.progs = {
-      scene: program(gl, S.SCENE_VS, S.SCENE_FS),
-      grass: program(gl, S.GRASS_VS, S.SCENE_FS),
-      particles: program(gl, S.PARTICLE_VS, S.SCENE_FS),
-      rain: program(gl, S.RAIN_VS, S.SCENE_FS),
-      sky: program(gl, S.SKY_VS, S.SKY_FS),
-      shadow: program(gl, S.SCENE_VS, S.SHADOW_FS),
-      paint: program(gl, S.FULLSCREEN_VS, PAINT_FS),
-      occlusion: program(gl, S.FULLSCREEN_VS, S.OCCLUSION_FS),
-      cells: program(gl, S.FULLSCREEN_VS, S.CELLS_FS),
-      composite: program(gl, S.FULLSCREEN_VS, S.COMPOSITE_FS),
-    };
+    this.progs = compile(gl, {
+      scene: [S.SCENE_VS, S.SCENE_FS],
+      grass: [S.GRASS_VS, S.BLADES_FS],
+      particles: [S.PARTICLE_VS, S.BITS_FS],
+      rain: [S.RAIN_VS, S.BITS_FS],
+      sky: [S.SKY_VS, S.SKY_FS],
+      shadow: [S.SCENE_VS, S.SHADOW_FS],
+      paint: [S.FULLSCREEN_VS, PAINT_FS],
+      occlusion: [S.FULLSCREEN_VS, S.OCCLUSION_FS],
+      cells: [S.FULLSCREEN_VS, S.CELLS_FS],
+      composite: [S.FULLSCREEN_VS, S.COMPOSITE_FS],
+    });
     this.emptyVao = gl.createVertexArray();
     this.staticShadow = target(gl, SHADOW_SIZE, SHADOW_SIZE, 0, true);
     this.shadow = target(gl, SHADOW_SIZE, SHADOW_SIZE, 0, true);

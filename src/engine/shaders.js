@@ -178,7 +178,12 @@ void main() {
   gl_Position = uViewProj * vec4(p, 1.0);
 }`;
 
-export const SCENE_FS = `${HEAD}
+/**
+ * `only` leaves out materials that a pass never draws: 'blades' keeps grass, 'bits' keeps leaves, sparks and rain.
+ * The full list takes seconds to compile the first time, so it is worth doing once and not four times.
+ */
+const sceneShader = (only = '') => `${HEAD}
+${only && `#define ONLY_${only.toUpperCase()}`}
 ${MATERIAL_DEFINES}
 in vec3 vPos, vLocal, vNormal, vColor;
 flat in int vMat;
@@ -286,11 +291,14 @@ void main() {
   vec2 facing_ = vec2(cos(way), sin(way));
   float along = dot(q.xz, vec2(-facing_.y, facing_.x));
 
+  // From high up the painted style has pixels about as big as a tile, so single tiles must not differ much.
+  float vary = uPainted ? mix(0.25, 1.0, uView) : 1.0;
   // Surface relief in metres. Each material below shapes it, and the light then falls on the bumps.
   float h = 0.0;
   // Which way a slope runs down, for things laid in courses: tiles and thatch.
   float across = along, down = dot(q.xz, facing_);
 
+#ifndef ONLY_BITS
   if (vMat == M_GRASS) {
     float tuft = fbm(q.xz * 3.1), patchy = fbm(q.xz * 0.33 + 4.0);
     alb *= 0.50 + 0.62 * vnoise(q.xz * 0.45) + 0.62 * (tuft - 0.28);
@@ -303,6 +311,7 @@ void main() {
       float bare = smoothstep(0.80, 0.62, n.y + (tuft - 0.5) * 0.25) * (uBeamCount > 0 ? 0.0 : 1.0);
       alb = mix(alb, vec3(0.30, 0.25, 0.19) * (0.6 + 0.8 * fbm(vec2(along * 1.3, q.y * 3.0))), bare * 0.8);
     }
+#ifndef ONLY_BLADES
   } else if (vMat == M_PAVING) {
     vec2 slab = blocks(q.xz, vec2(1.55, 1.05));
     float worn = fbm(q.xz * 2.4), joint = smoothstep(0.02, 0.085, slab.x);
@@ -388,7 +397,7 @@ void main() {
     float s = across * 2.35, run = down * 2.5, side = abs(fract(s) - 0.5) * 2.0, lip = fract(run);
     float cover = sqrt(max(0.0, 1.0 - pow((1.0 - side) / 0.46, 2.0)));
     float id = hash(vec2(floor(s + (cover > 0.0 ? 0.5 : 0.0)) + (cover > 0.0 ? 50.0 : 0.0), floor(run)));
-    alb *= mix(0.62, 1.12, max(cover, 0.25 * (1.0 - side))) * (0.74 + 0.48 * id) * mix(0.50, 1.10, smoothstep(0.0, 0.22, lip));
+    alb *= mix(mix(0.42, 0.62, vary), 1.12, max(cover, 0.25 * (1.0 - side))) * mix(0.98, 0.74 + 0.48 * id, vary) * mix(mix(0.85, 0.50, vary), 1.10, smoothstep(0.0, 0.22, lip));
     alb *= 1.0 + 0.35 * smoothstep(0.80, 0.97, lip);
     alb *= 0.72 + 0.50 * fbm(q.xz * 0.8 + 2.0);
     h = cover * 0.085 + lip * 0.045;
@@ -409,7 +418,7 @@ void main() {
     float straw = vnoise(vec2(across * 17.0, (q.y + down) * 1.6)), clump_ = vnoise(vec2(across * 3.2, down * 0.9));
     float run = down * 1.25 + (straw - 0.5) * 0.16 + (clump_ - 0.5) * 0.18, lip = fract(run);
     if (abs(n.y) < 0.25) lip = 0.7;
-    alb *= (0.52 + 0.80 * straw) * (0.72 + 0.5 * clump_) * mix(0.68, 1.06, smoothstep(0.0, 0.34, lip));
+    alb *= mix(0.92, 0.52 + 0.80 * straw, max(vary, 0.5)) * mix(0.97, 0.72 + 0.5 * clump_, vary) * mix(0.68, 1.06, smoothstep(0.0, 0.34, lip));
     alb = mix(alb, alb * vec3(0.62, 0.66, 0.66), smoothstep(0.45, 0.8, fbm(q.xz * 0.6 + 6.0)) * 0.8);    // old, grey reed
     h = lip * 0.035 + straw * 0.04;
   } else if (vMat == M_BAMBOO) {
@@ -472,8 +481,17 @@ void main() {
   } else if (vMat == M_CLOTH && !uFine) {
     alb *= 0.84 + 0.30 * vnoise(vec2(along * 3.0, q.y * 5.0));
   }
+#endif
+#ifdef ONLY_BLADES
+  }
+#endif
+#else
+  if (vMat == M_FIRE || vMat == M_RAIN) glow = alb;
+  else if (vMat == M_FOLIAGE) alb *= 0.40 + 1.05 * vnoise(q.xz * 5.0 + q.y * 3.7);
+#endif
   bool masonry = vMat == M_STONE || vMat == M_MASONRY, timber = vMat == M_WOOD || vMat == M_PLANKS || vMat == M_BARK;
   vec3 base = n;                            // snow and moss go by the true slope, not by the bumps
+#if !defined(ONLY_BITS) && !defined(ONLY_BLADES)
   if (!uFine) {
     if (h != 0.0) n = bump(n, h);
     // Moss gathers on what faces up and stays damp.
@@ -485,6 +503,7 @@ void main() {
     }
     if (vMat == M_ROOF || masonry || timber) { gloss = max(gloss * (1.0 - uSnow), uWet * 0.24); alb *= 1.0 - uWet * 0.20; }
   }
+#endif
 
   // Snow settles on whatever faces up, with ragged edges.
   int mat = vMat;
@@ -581,6 +600,8 @@ void main() {
   oColor = vec4(c, 1.0);
   oData = vec4(n * 0.5 + 0.5, float(mat + (uFine ? 128 : 0)) / 255.0);
 }`;
+
+export const SCENE_FS = sceneShader(), BLADES_FS = sceneShader('blades'), BITS_FS = sceneShader('bits');
 
 /** Drawn behind everything in the third-person view. */
 export const SKY_VS = `${HEAD}

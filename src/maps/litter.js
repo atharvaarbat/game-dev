@@ -86,6 +86,6 @@ export function scatterLitter(def, terrain, objects) {
 export function wear(terrain, flats, x, z) {
   const ragged = (noise2(x * 0.8 + 31, z * 0.8 + 17) - 0.5) * 0.9;
   const near = (d, reach) => Math.max(0, Math.min(1, 1 - (d + ragged) / reach));
-  const doors = flats.reduce((d, p) => Math.min(d, plotDistance(p, x, z)), 9);
+  const doors = flats.reduce((d, p) => (Math.abs(x - p.x) + Math.abs(z - p.z) > (p.hx + p.hz + 2) * 1.5 ? d : Math.min(d, plotDistance(p, x, z))), 9);
   return Math.max(0.75 * near(terrain.pathGap(x, z), 1.3), 0.7 * near(doors, 1.4));
 }

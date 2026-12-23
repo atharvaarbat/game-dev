@@ -1,4 +1,4 @@
-import { add, cross, identity, mul, normalize, noise2, sub, transformDir, transformPoint } from './math.js';
+import { add, cross, identity, mul, normalize, noise2, sub } from './math.js';
 
 /** Floats per vertex: position 3, normal 3, color 3, material 1, sway 1. */
 export const STRIDE = 11;
@@ -42,7 +42,8 @@ export function chunkMesh(data, size = 8) {
 /** Accumulates triangles. Shapes are placed through the current transform `m`. */
 export class MeshBuilder {
   constructor() {
-    this.data = [];
+    this.data = new Float32Array(STRIDE * 256);      // doubles in size when full
+    this.size = 0;
     this.m = identity();
     this.color = [1, 1, 1];
     this.mat = 0;
@@ -66,8 +67,17 @@ export class MeshBuilder {
   }
 
   vert(p, n) {
-    const P = transformPoint(this.m, p), N = normalize(transformDir(this.m, n));
-    this.data.push(...P, ...N, ...this.color, this.mat, this.sway);
+    // Runs a million times per map, so it is written out by hand.
+    if (this.size + STRIDE > this.data.length) { const more = new Float32Array(this.data.length * 2); more.set(this.data); this.data = more; }
+    const d = this.data, m = this.m, c = this.color, o = this.size, [x, y, z] = p, [i, j, k] = n;
+    const a = m[0] * i + m[4] * j + m[8] * k, b = m[1] * i + m[5] * j + m[9] * k, e = m[2] * i + m[6] * j + m[10] * k, l = Math.sqrt(a * a + b * b + e * e) || 1;
+    d[o] = m[0] * x + m[4] * y + m[8] * z + m[12];
+    d[o + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
+    d[o + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
+    d[o + 3] = a / l; d[o + 4] = b / l; d[o + 5] = e / l;
+    d[o + 6] = c[0]; d[o + 7] = c[1]; d[o + 8] = c[2];
+    d[o + 9] = this.mat; d[o + 10] = this.sway;
+    this.size += STRIDE;
   }
 
   tri(a, b, c, n = normalize(cross(sub(b, a), sub(c, a)))) {
@@ -147,6 +157,6 @@ export class MeshBuilder {
   }
 
   build() {
-    return new Float32Array(this.data);
+    return this.data.slice(0, this.size);
   }
 }
