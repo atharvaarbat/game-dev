@@ -12,6 +12,7 @@ const VARIANTS = {
   house: [['house, thatched', { roof: 'thatch' }], ['house, tiled', { roof: 'tile' }]],
   torii: [['torii', {}], ['torii with lantern', { lantern: true }], ['torii with curtain', { curtain: true }]],
   banner: [['banner, red', { color: 'red' }], ['banner, blue', { color: 'blue' }]],
+  bush: [['bush', {}], ['bush, pink', { flower: 'pink' }], ['bush, white', { flower: 'white' }], ['bush, gold', { flower: 'gold' }]],
   hall: [['hall, small', { w: 15 }], ['hall, large', { w: 30 }]],
   fence: [['fence', { length: 8 }], ['fence with lamps', { length: 8, lamps: 2 }], ['fence, plain', { length: 8, style: 'plain' }]],
 };

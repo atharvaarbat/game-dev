@@ -438,7 +438,7 @@ void main() {
     alb = mix(alb, vec3(0.03, 0.06, 0.11), smoothstep(0.30, 0.75, depth));
     // Foam breathes slowly and has soft edges; hard ones pop between glyphs.
     float lap = depth + sin(uTime * 0.6 + vnoise(w * 0.8) * 9.0) * 0.018;
-    alb = mix(alb, vec3(0.34, 0.43, 0.50), smoothstep(0.13, 0.0, lap) * smoothstep(0.30, 0.62, vnoise(w * 1.9 + uTime * 0.05)));
+    alb = mix(alb, vec3(0.34, 0.43, 0.50), 0.7 * smoothstep(0.10, 0.0, lap) * smoothstep(0.30, 0.62, vnoise(w * 1.9 + uTime * 0.05)));
     vec2 g = vec2(sin(w.x * 2.6 + w.y * 1.3 + uTime * 1.1) + sin(w.y * 4.1 - uTime * 1.6),
                   cos(w.y * 2.9 - w.x * 1.1 + uTime * 0.9) + sin(w.x * 3.7 + uTime * 1.3));
     float dh = length(w - uHero.xz);
@@ -454,7 +454,7 @@ void main() {
     n = normalize(vec3(slope.x, 1.0, slope.y));
     // The sky lies on the surface, more the flatter you look at it.
     float glance = pow(1.0 - max(dot(n, view), 0.0), 2.4);
-    glow = mix(vec3(0.045, 0.06, 0.10) * 1.6, uSky * 1.9 + uSunColor * 0.10, day) * (0.10 + 1.25 * glance);
+    glow = mix(vec3(0.045, 0.06, 0.10) * 1.6, uSky * 1.7 + uSunColor * 0.07, day) * (0.06 + 1.25 * glance) * mix(0.35, 1.0, smoothstep(0.02, 0.30, depth));
     gloss = 1.0;
   } else if (vMat == M_FIRE || vMat == M_RAIN) {
     glow = alb;

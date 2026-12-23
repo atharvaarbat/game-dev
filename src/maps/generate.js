@@ -5,7 +5,8 @@ import { normalizeMap } from './format.js';
 
 /**
  * Recipes for random maps. `lots` line the road, `landmark` ends a side path,
- * `roadside` repeats along the road, `loose` are props dropped near buildings.
+ * `roadside` repeats along the road, `loose` are props dropped near buildings. `extras` are scattered
+ * last, so changing them never moves anything else in a map people already know.
  */
 export const THEMES = {
   village: {
@@ -13,24 +14,29 @@ export const THEMES = {
     looks: ['day', 'dusk', 'night', 'dawn'], weather: ['rain', 'none'], river: 0.6, pond: 0.5, hills: [0.5, 1], landmark: ['shrine', 'tower', 'pagoda'],
     lots: [['house', 6], ['stall', 3], ['well', 1], ['bale', 1]], roadside: ['lantern', 'banner'], loose: ['crate', 'jar', 'jar', 'chest'],
     trees: ['oak', 'maple', 'sakura'], treeCount: 9, bamboo: 30, rocks: 10,
+    extras: [{ type: 'garden', count: 3, gap: 0.6 }, { type: 'cart', count: 2 }, { type: 'laundry', count: 2 }, { type: 'barrel', count: 5, gap: 0.4 }, { type: 'signpost', count: 1 },
+      { type: 'bush', count: 16, r: [0.4, 0.8], flower: ['none', 'none', 'pink', 'white', 'gold'] }, { type: 'stump', count: 3 }, { type: 'log', count: 2 }],
   },
   shrine: {
     names: [['Hidden', 'Thousand-Gate', 'Fox', 'Rain', 'Silent'], ['Shrine', 'Sanctuary', 'Garden']],
     looks: ['night', 'day', 'dawn'], weather: ['rain', 'none'], river: 0.3, pond: 1, hills: [0.6, 1.3], landmark: ['pagoda', 'shrine'],
     lots: [['jizo', 3], ['lantern', 3], ['house', 1]], roadside: ['torii'], loose: ['jar', 'stone'],
     trees: ['sakura', 'maple', 'willow'], treeCount: 14, bamboo: 90, rocks: 16,
+    extras: [{ type: 'incense', count: 1 }, { type: 'bush', count: 18, r: [0.4, 0.8], flower: ['none', 'pink', 'white', 'red'] }, { type: 'fern', count: 30, gap: 0.2, r: [0.5, 0.9] }, { type: 'log', count: 2 }],
   },
   haunted: {
     names: [['Hollow', 'Crow', 'Ashen', 'Weeping', 'Nameless'], ['Graves', 'Wood', 'Mounds']],
     looks: ['haunted'], weather: ['none', 'rain'], river: 0.2, pond: 0.6, hills: [1, 1.8], landmark: ['shrine', 'pagoda'],
     lots: [['graveyard', 6], ['jizo', 2], ['well', 1], ['ruin', 2]], roadside: ['lantern', 'torii'], loose: ['stone', 'jar'],
     trees: ['dead', 'dead', 'willow'], treeCount: 15, bamboo: 110, rocks: 16,
+    extras: [{ type: 'fern', count: 32, gap: 0.2, r: [0.5, 0.9] }, { type: 'stump', count: 5 }, { type: 'log', count: 4 }, { type: 'bush', count: 8, r: [0.4, 0.7] }],
   },
   winter: {
     names: [['White', 'Iron', 'Wolf', 'Frozen', 'High'], ['Pass', 'Outpost', 'Ridge']],
     looks: ['winter'], weather: ['snow'], river: 0.25, pond: 0.4, hills: [1, 1.8], rim: 7, landmark: ['tower', 'shrine'],
     lots: [['house', 4], ['campfire', 2], ['woodpile', 2], ['tower', 1]], roadside: ['lantern', 'banner'], loose: ['crate', 'chest', 'stone'],
     trees: ['pine', 'pine', 'dead'], treeCount: 18, bamboo: 0, rocks: 22,
+    extras: [{ type: 'log', count: 4 }, { type: 'stump', count: 5 }, { type: 'barrel', count: 3 }, { type: 'cart', count: 1 }, { type: 'bush', count: 8, r: [0.4, 0.7] }],
   },
 };
 
@@ -138,5 +144,6 @@ function draft(theme, seed, attempt) {
   );
   if (T.bamboo) map.scatter.push({ type: 'bamboo', count: T.bamboo, area: 'edge', gap: 0.1, h: [5, 8] });
   for (const type of T.loose) map.scatter.push({ type, count: 2, gap: 0.5, size: type === 'jar' ? 0.65 : 0.75 });
+  for (const rule of T.extras) map.scatter.push({ gap: 0.5, ...rule });
   return map;
 }

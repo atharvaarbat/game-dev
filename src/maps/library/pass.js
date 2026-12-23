@@ -15,12 +15,15 @@ export default {
     { type: 'banner', x: -20.4, z: -2.6, color: 'blue' }, { type: 'banner', x: -5.6, z: -2.6, color: 'blue' }, { type: 'banner', x: 3.6, z: -0.6 }, { type: 'banner', x: 3.6, z: 5.2 },
     { type: 'lantern', x: -10.2, z: 0.8 }, { type: 'lantern', x: -14, z: 0.8 }, { type: 'lantern', x: 9.4, z: 4.4 }, { type: 'lantern', x: -20, z: 7.2 }, { type: 'jizo', x: 20.4, z: 7 },
     { type: 'bale', x: -21, z: -3.9 }, { type: 'boat', x: -10.4, z: 18.6, turn: 20 },
+    { type: 'cart', x: 18.6, z: 1.6, turn: 15 }, { type: 'signpost', x: 13.6, z: 7.2, turn: -20 }, { type: 'barrel', x: 12.3, z: -3.4 }, { type: 'barrel', x: -20.9, z: -5.6 },
+    { type: 'stump', x: -3.6, z: 8.6 }, { type: 'log', x: 13.8, z: 13.2, turn: 25 }, { type: 'pier', x: -14, z: 10.4, length: 4, turn: 90 },
     ...[['chest', -7, -8], ['chest', -7, -7], ['crate', -8.1, -7.8], ['crate', -19.4, -8.2], ['crate', -19.3, -7.2], ['jar', -18.2, -8.4], ['crate', 14, 11.4], ['crate', 14.9, 10.6], ['stone', -0.6, -3], ['stone', -0.6, 7], ['jar', 13.6, -0.4]]
       .map(([type, x, z]) => ({ type, x, z, size: type === 'jar' ? 0.7 : 0.8 })),
   ],
   scatter: [
     { type: 'tree', count: 20, area: 'edge', gap: 1.2, kind: 'pine', h: [5.5, 8.5] },
     { type: 'tree', count: 9, gap: 1.6, kind: ['pine', 'pine', 'dead'], h: [4.5, 7] },
+    { type: 'log', count: 3, gap: 0.8 }, { type: 'stump', count: 5, gap: 0.7 }, { type: 'bush', count: 8, gap: 0.6, r: [0.4, 0.7] },
     { type: 'rock', count: 20, gap: 0.6, r: [0.5, 1.5] },
   ],
   exits: [{ x: 25.6, z: 4, turn: 90, to: 'village' }, { x: -25.6, z: 5, turn: 90, to: 'lake' }, { x: 9, z: 19.4, turn: 0, to: 'forest' }],

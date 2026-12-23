@@ -7,7 +7,7 @@ import { normalizeMap } from './format.js';
 import { plotDistance, tangent } from './geometry.js';
 import { scatterLitter, wear } from './litter.js';
 import { exitObjects, plotOf, resolveObjects } from './layout.js';
-import { COLORS } from './parts.js';
+import { COLORS, spray } from './parts.js';
 import { MARGIN, WATER_Y, makeTerrain } from './terrain.js';
 import { plantWoods } from './woods.js';
 
@@ -227,8 +227,12 @@ function drawWater(mb, def, terrain, C, rand) {
   for (const p of def.ponds) for (let i = 0; i < p.r * 2.6; i++) {
     const a = rand() * 6.283, d = p.r * (0.35 + rand() * 0.55), x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d;
     if (def.objects.some((o) => o.type === 'bridge' && plotDistance(plotOf(o, 0.5), x, z) < 0)) continue;
-    mb.paint(MAT.FOLIAGE, C.leaf).at(translation(x, WATER_Y + 0.03, z), () => mb.cylinder(0.35, 0.35, 0, 0.03, 8));
-    if (i % 4 === 0) mb.paint(MAT.CLOTH, [1.0, 0.55, 0.65]).blob([x, WATER_Y + 0.15, z], 0.16, 0.12, 0.16, 0.2, i, 6);
+    // Floating leaf with its notch and a turned-up rim, in one of several greens.
+    const r = 0.22 + rand() * 0.18, turn = rand() * 6.283, k = 0.7 + rand() * 0.6, N = 11, y = WATER_Y + 0.03 + (i % 5) * 0.006;
+    const at = (j, s, up) => { const b = turn + 0.28 + (j / N) * 5.72; return [x + Math.cos(b) * r * s, y + up, z + Math.sin(b) * r * s]; };
+    mb.paint(MAT.FOLIAGE, C.leaf.map((v, j) => (v * 0.35 + [0.15, 0.30, 0.12][j]) * k));
+    for (let j = 0; j < N; j++) { mb.tri([x, y, z], at(j + 1, 0.86, 0.004), at(j, 0.86, 0.004), [0, 1, 0]); mb.quad(at(j, 0.86, 0.004), at(j + 1, 0.86, 0.004), at(j + 1, 1, 0.03), at(j, 1, 0.03)); }
+    if (i % 4 === 0) for (const [n, len, rise] of [[9, 0.24, 0.8], [7, 0.17, 2.2]]) { mb.paint(MAT.CLOTH, [1.0, 0.62, 0.72]); spray(mb, rand, [x, y + 0.04, z], n, len, [1.0, 0.62, 0.72], { droop: 0.1, wide: 0.055, rise }); }
   }
 }
 

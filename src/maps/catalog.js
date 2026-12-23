@@ -476,13 +476,14 @@ export const CATALOG = {
       const { mb, C, rand } = k, v = (s) => (rand() * 2 - 1) * s, dx = v(0.7), dz = v(0.7), shade = 0.75 + rand() * 0.5;
       // The stem bows over more towards the tip.
       const at = (t) => [dx * t ** 2.2, -0.2 + (h + 0.2) * t, dz * t ** 2.2];
+      const leaf = C.leaf.map((v, i) => v * 0.55 + [0.16, 0.27, 0.09][i]);
       mb.paint(MAT.BAMBOO, tint(C.bamboo, shade));
       for (const i of range(4)) mb.beam(at(i / 4), at((i + 1) / 4), 0.09 - i * 0.012, 0.09 - (i + 1) * 0.012, 6);
       for (const i of range(7)) {
         const t = 0.50 + i * 0.075, a = rand() * 6.283, len = 0.95 - Math.abs(i - 2.5) * 0.12, p = at(t), tip = [p[0] + Math.cos(a) * len, p[1] + 0.30, p[2] + Math.sin(a) * len];
         mb.paint(MAT.BAMBOO, tint(C.bamboo, 0.9)).beam(p, tip, 0.016, 0.008, 3);
-        mb.paint(MAT.FOLIAGE, C.leaf, 0.10);
-        for (const s of [0.55, 1]) spray(mb, rand, [p[0] + (tip[0] - p[0]) * s, p[1] + (tip[1] - p[1]) * s, p[2] + (tip[2] - p[2]) * s], 9, 0.62, tint(C.leaf, 1.25), { droop: 0.75, wide: 0.06 });
+        mb.paint(MAT.FOLIAGE, leaf, 0.10);
+        for (const s of [0.55, 1]) spray(mb, rand, [p[0] + (tip[0] - p[0]) * s, p[1] + (tip[1] - p[1]) * s, p[2] + (tip[2] - p[2]) * s], 10, 0.60, tint(leaf, 0.95), { droop: 0.75, wide: 0.06 });
       }
       k.post(0, 0, 0.12, -1, 6);
     },

@@ -22,6 +22,9 @@ export default {
     { type: 'lanternLine', x: 11, z: -1.8, length: 10.6, turn: 90, posts: 'left' },
     { type: 'banner', x: -0.1, z: 5.6 }, { type: 'banner', x: 5.9, z: 5.6 },
     { type: 'banner', x: -13.2, z: -5.4, color: 'blue' }, { type: 'banner', x: 14.6, z: -5.4, color: 'blue' },
+    { type: 'incense', x: 0, z: -3.4 }, { type: 'barrel', x: 15.8, z: -5.2 }, { type: 'signpost', x: 20.4, z: 2.6, turn: 15 },
+    { type: 'log', x: 14.4, z: 16.6, turn: 8 }, { type: 'stump', x: 10.6, z: 13.4 }, { type: 'jizo', x: 5.2, z: 23 }, { type: 'jizo', x: 5.9, z: 23.1 },
+    ...[[-0.7, 15, 'pink'], [6.4, 11.4, 'none'], [7, 15, 'white'], [-0.6, 23.4, 'none'], [-16.2, 9.6, 'none'], [12.6, 6.4, 'pink'], [-12, 6.2, 'none'], [-24.6, 9.6, 'white']].map(([x, z, flower]) => ({ type: 'bush', x, z, r: 0.6, flower })),
     { type: 'campfire', x: 14, z: 14 }, { type: 'woodpile', x: 11.6, z: 11.4, turn: 30 },
     ...[[-14.5, 7.5, 6.5, 'sakura'], [19.5, 8, 7, 'maple'], [9.5, 22, 5.5, 'pine'], [-4, 24, 7, 'maple'], [22, 18, 6.5, 'pine'], [-14, 22.5, 5.5, 'pine'],
       [21, -5, 7, 'oak'], [-27, 3, 7, 'pine'], [26, -11, 7, 'pine'], [8.5, 9.5, 5.2, 'sakura'], [-1.6, 18.4, 6.4, 'willow'], [-19.5, -1.5, 6, 'oak']]
@@ -35,6 +38,7 @@ export default {
       .map(([type, x, z, size, level = 0]) => ({ type, x, z, size, level })),
   ],
   scatter: [
+    { type: 'fern', count: 22, gap: 0.2, r: [0.5, 0.85] }, { type: 'rock', count: 9, gap: 0.5, r: [0.35, 0.7] },
     { type: 'bamboo', count: 130, area: 'edge', gap: 0.1, h: [5, 8] },
     { type: 'bamboo', count: 24, area: [-28, 21, -18, 30], gap: 0.3, h: [5, 8] },
   ],

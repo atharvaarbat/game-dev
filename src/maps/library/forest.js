@@ -33,6 +33,7 @@ export default {
   scatter: [
     { type: 'tree', count: 165, gap: 0.3, kind: 'fir', h: [6, 9.5] },
     { type: 'tree', count: 50, gap: 0, kind: 'fir', h: [2.6, 4.6] },
+    { type: 'fern', count: 46, gap: 0, r: [0.5, 0.9] }, { type: 'log', count: 7, gap: 0.1 }, { type: 'stump', count: 5, gap: 0.2 },
     { type: 'rock', count: 14, gap: 0.3, r: [0.4, 1.1] },
   ],
   woods: { kind: 'fir', h: [6.5, 10], spacing: 3.8, reach: 30 },
