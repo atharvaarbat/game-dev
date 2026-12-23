@@ -235,6 +235,7 @@ export class Renderer {
       if (!it.mesh.count) continue;
       gl.uniformMatrix4fv(u.uModel, false, it.model ?? identity());
       if (u.uFine) gl.uniform1i(u.uFine, it.fine ? 1 : 0);
+      if (u.uWorn) gl.uniform1i(u.uWorn, it.fine && it.model && !it.loose ? 1 : 0);
       gl.bindVertexArray(it.mesh.vao);
       if (!it.mesh.chunks) gl.drawArrays(gl.TRIANGLES, 0, it.mesh.count);
       else {

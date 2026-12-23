@@ -82,10 +82,12 @@ export class MeshBuilder {
 
   tri(a, b, c, n = normalize(cross(sub(b, a), sub(c, a)))) {
     this.vert(a, n); this.vert(b, n); this.vert(c, n);
+    return this;
   }
   quad(a, b, c, d) {
     const n = normalize(cross(sub(c, a), sub(d, b)));
-    this.tri(a, b, c, n); this.tri(a, c, d, n);
+    this.tri(a, b, c, n);
+    return this.tri(a, c, d, n);
   }
 
   /** Axis-aligned box from its center and full size. */
@@ -100,8 +102,8 @@ export class MeshBuilder {
     return this;
   }
 
-  /** Surface from point(u, v) with u, v in 0..1 and smooth normals. */
-  surface(nu, nv, point, flip = false) {
+  /** Surface from point(u, v) with u, v in 0..1 and smooth normals. `tint(u, v)` colors it from place to place. */
+  surface(nu, nv, point, flip = false, tint) {
     const e = 1e-3, vs = [];
     for (let j = 0; j <= nv; j++)
       for (let i = 0; i <= nu; i++) {
@@ -111,13 +113,16 @@ export class MeshBuilder {
         let n = cross(du, dv);
         if (Math.hypot(...n) < 1e-10) n = [0, 1, 0];
         n = normalize(n);
-        vs.push([point(u, v), flip ? n.map((x) => -x) : n]);
+        vs.push([point(u, v), flip ? n.map((x) => -x) : n, tint?.(u, v)]);
       }
     const w = nu + 1;
     for (let j = 0; j < nv; j++)
       for (let i = 0; i < nu; i++) {
         const a = vs[j * w + i], b = vs[j * w + i + 1], c = vs[(j + 1) * w + i + 1], d = vs[(j + 1) * w + i];
-        for (const [p, n] of [a, b, c, a, c, d]) this.vert(p, n);
+        for (const [p, n, color] of [a, b, c, a, c, d]) {
+          if (color) this.color = color;
+          this.vert(p, n);
+        }
       }
     return this;
   }

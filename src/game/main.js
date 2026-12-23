@@ -35,7 +35,7 @@ function start() {
   for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => audio.resume());
   document.addEventListener('visibilitychange', () => (document.hidden ? audio.suspend() : audio.resume()));
   bindVolume(audio);
-  let level = null, trip = null, last = performance.now(), debt = 0, time = 0, jumpBuffer = 0;
+  let level = null, trip = null, last = performance.now(), debt = 0, time = 0, jumpBuffer = 0, wasGuard = false, wasHeavy = false;
 
   /** Swap in a map. `spot(def)` says where the hero appears; without it he stays put. */
   function load(map, spot) {
@@ -117,19 +117,24 @@ function start() {
   // Mouse capture is only granted straight from a key press or click, not from the game loop.
   addEventListener('keydown', (e) => { if (e.code === 'KeyC' && !e.repeat && input.enabled && !camera.chasing && !editor.active) input.lock(); });
 
-  player.onSlash = (at, yaw) => level.slash(at, yaw, (x, z, reach) => {
+  player.onSlash = (at, yaw, { wide, blunt }) => level.slash(at, yaw, (x, z, reach) => {
     const dx = x - at[0], dz = z - at[2], d = Math.hypot(dx, dz);
-    return d < reach && (d < 0.5 || Math.abs(angleDelta(yaw, Math.atan2(dx, dz))) < 1.6);
-  });
+    return d < reach && (d < 0.5 || Math.abs(angleDelta(yaw, Math.atan2(dx, dz))) < (wide ? 4 : blunt ? 0.7 : 1.6));
+  }, blunt);
+
+  /** Where he should strike or guard: away from the camera behind him, or at the cursor from above. */
+  const aim = ({ x, y } = input.pointer) => {
+    if (camera.chasing) return camera.facing;
+    const w = canvas.clientWidth, h = canvas.clientHeight, p = camera.pick((x / w) * 2 - 1, 1 - (y / h) * 2, w / h, player.pos[1] + 0.9);
+    return Math.atan2(p[0] - player.pos[0], p[2] - player.pos[2]);
+  };
+  const EVERYDAY = ['bow', 'sit', 'pray', 'lie', 'drink', 'tags', 'pickup', 'talk', 'brim'];
 
   const handle = (e) => {
     if (e.code === 'KeyJ') player.startSlash();
     else if (e.code === 'Click') {
       if (editor.active) return editor.place(e);
-      if (camera.chasing) return player.startSlash(camera.facing);
-      const w = canvas.clientWidth, h = canvas.clientHeight;
-      const p = camera.pick((e.x / w) * 2 - 1, 1 - (e.y / h) * 2, w / h, player.pos[1] + 0.9);
-      player.startSlash(Math.atan2(p[0] - player.pos[0], p[2] - player.pos[2]));
+      player.startSlash(aim(e));
     } else if (e.code === 'RightClick') { if (editor.active) editor.remove(e); }
     else if (e.code === 'Space') jumpBuffer = 0.12;
     else if (e.code === 'KeyC') setView();
@@ -137,7 +142,11 @@ function start() {
     else if (e.code === 'KeyR') weather.toggle();
     else if (e.code === 'KeyM') menu.toggle(level.def.id);
     else if (e.code === 'KeyE') { editor.toggle(); updateMouse(); }
-    else if (e.code === 'KeyQ') editor.rotate();
+    else if (e.code === 'KeyQ') { if (editor.active) editor.rotate(); else player.dodge(input.moving ? camera.toWorld(input.move) : undefined); }
+    else if (e.code === 'KeyT') player.thrust(aim());
+    else if (e.code === 'KeyG') player.kick(aim());
+    else if (e.code === 'KeyX') player.toggleSword();
+    else if (/^Digit[1-9]$/.test(e.code)) player.act(EVERYDAY[e.code.slice(5) - 1]);
     else if (e.code === 'KeyN') audio.setMuted(!audio.muted);
     else if (e.code === 'KeyV') renderer.raw = !renderer.raw;
     else if (e.code === 'BracketLeft') renderer.cellCss = Math.max(3, renderer.cellCss - 1);
@@ -178,6 +187,11 @@ function start() {
 
     camera.turn(...input.takeMouse());
     const keys = input.move, move = camera.toWorld(keys);
+    // Buttons that act for as long as they are held.
+    const guard = !editor.active && (input.down.has('KeyL') || input.guard), heavy = input.down.has('KeyK');
+    if (guard !== wasGuard) player.guard(wasGuard = guard);
+    if (heavy !== wasHeavy) player.heavy(wasHeavy = heavy, aim());
+    player.face(aim(), dt);
     for (debt += dt; debt >= STEP; debt -= STEP) {
       player.step(STEP, move, input.run);
       level.physics.stepBodies(STEP);

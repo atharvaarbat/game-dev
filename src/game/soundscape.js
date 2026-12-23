@@ -45,11 +45,38 @@ const CUES = {
     s.play(`step-${on}`, pos, { gain: 0.5 + force * 0.4, rate: 0.88 });
     s.disturb(0.2);
   },
-  swing(s, { pos, side }) {
-    s.play('swing', pos, { gain: 0.55, rate: side > 0 ? 1.06 : 0.94 });
+  swing(s, { pos, side = 1, heavy }) {
+    s.play('swing', pos, { gain: heavy ? 0.75 : 0.55, rate: (heavy ? 0.80 : 1) * (side > 0 ? 1.06 : 0.94) });
     s.play('blade', pos, { gain: 0.20, delay: 0.03 });
     s.disturb(0.25);
   },
+  draw(s, { pos }) {
+    s.play('blade', pos, { gain: 0.42, rate: 1.12 });
+    s.play('cloth', pos, { gain: 0.28, rate: 1.15 });
+    s.disturb(0.2);
+  },
+  flick(s, { pos }) { s.play('swing', pos, { gain: 0.30, rate: 1.25 }); },
+  slide(s, { pos }) { s.play('blade', pos, { gain: 0.22, rate: 0.78 }); },
+  click(s, { pos }) { s.play('knock-wood', pos, { gain: 0.34, rate: 1.7 }); s.play('hit-metal', pos, { gain: 0.10, rate: 1.7 }); },
+  /** Sword caught on sword. */
+  parry(s, { pos }) {
+    s.play('hit-metal', pos, { gain: 0.70, rate: 1.22, range: 30 });
+    s.play('blade', pos, { gain: 0.35, delay: 0.02 });
+    s.disturb(0.6);
+  },
+  dodge(s, { pos }) {
+    s.play('cloth', pos, { gain: 0.45, rate: 1.05 });
+    s.play(`step-${s.surface(pos)}`, pos, { gain: 0.5, rate: 0.92 });
+    s.disturb(0.15);
+  },
+  kick(s, { pos }) { s.play('cloth', pos, { gain: 0.5, rate: 0.9 }); s.play('swing', pos, { gain: 0.25, rate: 0.75 }); },
+  hurt(s, { pos }) { s.play('land', pos, { gain: 0.45, rate: 1.25 }); s.play('cloth', pos, { gain: 0.4, rate: 0.85 }); s.disturb(0.4); },
+  thud(s, { pos }) { s.play('land', pos, { gain: 0.65, rate: 0.85 }); s.play('cloth', pos, { gain: 0.35, rate: 0.8 }); s.play('knock-wood', pos, { gain: 0.18, rate: 0.9, delay: 0.05 }); },
+  knees(s, { pos }) { s.play('land', pos, { gain: 0.35, rate: 1.05 }); s.play('cloth', pos, { gain: 0.3, rate: 0.9 }); },
+  cloth(s, { pos }) { s.play('cloth', pos, { gain: 0.26, rate: 0.95 }); },
+  tag(s, { pos }) { s.play('knock-plank', pos, { gain: 0.16, rate: 1.5 }); },
+  grab(s, { pos }) { s.play('cloth', pos, { gain: 0.2, rate: 1.1 }); },
+  drink(s, { pos }) { s.play('splash-small', pos, { gain: 0.07, rate: 0.7 }); },
   /** Sword on a prop. */
   strike(s, { pos, kind, mass }) {
     const rate = pitchOf(mass);

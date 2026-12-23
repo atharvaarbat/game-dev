@@ -8,6 +8,7 @@ export class Input {
     this.down = new Set();
     this.pressed = [];
     this.pointer = { x: 0, y: 0 };
+    this.guard = false;
     this.enabled = true;               // off while a menu has the keyboard
     this.canvas = canvas;
     this.mouse = [0, 0];               // movement since last read, while looking around
@@ -19,11 +20,13 @@ export class Input {
       this.down.add(e.code);
     });
     addEventListener('keyup', (e) => this.down.delete(e.code));
-    addEventListener('blur', () => this.down.clear());
+    addEventListener('blur', () => { this.down.clear(); this.guard = false; });
+    addEventListener('pointerup', (e) => { if (e.button === 2) this.guard = false; });
     canvas.addEventListener('pointerdown', (e) => {
       // The click that captures the mouse is only that, not also a sword swing.
       if (e.button === 0 && this.wantsLock && !this.locked && !this.refused) return this.lock();
       if (e.button === 0) this.pressed.push({ code: 'Click', x: e.clientX, y: e.clientY });
+      if (e.button === 2) this.guard = true;             // right button: sword up for as long as it is held
       if (e.button === 2) this.pressed.push({ code: 'RightClick', x: e.clientX, y: e.clientY });
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -50,6 +53,7 @@ export class Input {
     const l = Math.hypot(x, y) || 1;
     return [x / l, y / l];
   }
+  get moving() { return this.move[0] !== 0 || this.move[1] !== 0; }
   get run() { return this.down.has('ShiftLeft') || this.down.has('ShiftRight'); }
   take() { return this.pressed.splice(0); }
 }

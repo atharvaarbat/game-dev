@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { boxBox } from '../src/engine/collide.js';
 import { mul, quatToMat, rng, rotX, rotY, transformPoint, translation } from '../src/engine/math.js';
 import { Garments } from '../src/game/garments.js';
+import { TOMA } from '../src/game/samurai.js';
 import { Physics, applyImpulse } from '../src/engine/physics.js';
 
 const DT = 1 / 120;
@@ -80,7 +81,7 @@ test('heavier things move less when hit, and resist being pushed', () => {
 });
 
 test('the scarf and coat never end up inside the body, even in a sprint', () => {
-  const g = new Garments({ mesh: () => ({}), updateMesh() {} });
+  const g = new Garments({ mesh: () => ({}), updateMesh() {} }, TOMA.cloth);
   const wind = () => [2, 1];
   let deepest = 0;
   for (let f = 0; f < 360; f++) {
@@ -92,7 +93,7 @@ test('the scarf and coat never end up inside the body, even in a sprint', () => 
     g.update(1 / 60, torso, legs, [], wind);
     if (f < 30) continue;
     const shape = Garments.bodyShape(torso, legs, []);
-    for (const [cloth, limbs] of [[g.coat, shape.coat], [g.scarf, shape.scarf]])
+    for (const [cloth, limbs] of [[g.cloths[0].body, shape.coat], [g.cloths[1].body, shape.scarf]])
       for (let i = 0; i < cloth.inv.length; i++) {
         if (!cloth.inv[i]) continue;
         const p = cloth.at(i);

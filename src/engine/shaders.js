@@ -193,6 +193,7 @@ uniform sampler2DShadow uShadow;
 uniform float uTime, uRain, uWet, uFlash;
 uniform vec4 uRipples[${MAX_RIPPLES}];   // xz, age, strength
 uniform bool uFine;          // drawn on the small hero glyph grid
+uniform bool uWorn;          // rigid part of a figure, so patterns can stick to it
 uniform int uLightCount;
 uniform vec4 uLightPos[${MAX_LIGHTS}];   // xyz + radius
 uniform vec3 uLightCol[${MAX_LIGHTS}];
@@ -468,9 +469,15 @@ void main() {
   } else if (vMat == M_FIRE || vMat == M_RAIN) {
     glow = alb;
   } else if (vMat == M_STRAW) {
-    // Woven hat: spokes from the tip crossed by concentric rings.
-    float r = length(q.xz), spoke = abs(fract(atan(q.z, q.x) * 2.2282) - 0.5) * 2.0;
-    alb *= mix(0.28, 1.1, smoothstep(0.15, 0.5, spoke)) * mix(0.40, 1.08, smoothstep(0.15, 0.5, fract(r * 7.7)));
+    // Woven hat: spokes from the tip crossed by concentric rings, each strand round. Up close every
+    // spoke splits into the fine straws it is made of.
+    float r = length(q.xz), turn = atan(q.z, q.x), px = length(fwidth(q));
+    vec2 weave = vec2(turn * 6.6845, r * 26.0), f = fract(weave);
+    float over = step(0.5, fract((floor(weave.x) + floor(weave.y)) * 0.5));
+    float strand = mix(sin(f.x * 3.14159), sin(f.y * 3.14159), over);
+    alb *= mix(1.0, 0.45 + 0.68 * pow(strand, 0.6), smoothstep(0.030, 0.008, px));
+    float straws = mix(sin(turn * 6.6845 * 6.28318 * 6.0), sin(r * 26.0 * 6.28318 * 5.0), over);
+    alb *= 1.0 + 0.20 * straws * smoothstep(0.0022, 0.0007, px);
   } else if (vMat == M_METAL) {
     gloss = 0.6;
     if (!uFine) {
@@ -480,6 +487,14 @@ void main() {
     }
   } else if (vMat == M_CLOTH && !uFine) {
     alb *= 0.84 + 0.30 * vnoise(vec2(along * 3.0, q.y * 5.0));
+  } else if (vMat == M_CLOTH && uWorn) {
+    // Uneven hand-spun threads, seen only from near by.
+    vec2 t = vec2(along, q.y + (q.x + q.z) * 0.02);
+    float px = length(fwidth(q)), slub = vnoise(vec2(t.x * 60.0, t.y * 520.0)) + vnoise(vec2(t.x * 520.0, t.y * 60.0)) - 1.0;
+    alb *= 1.0 + 0.13 * slub * smoothstep(0.0030, 0.0009, px);
+  } else if (vMat == M_SKIN) {
+    gloss = 0.05;
+    alb *= 0.95 + 0.10 * vnoise(vec2(along, q.y) * 260.0);
   }
 #endif
 #ifdef ONLY_BLADES

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Characters - ASCII Ronin</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; background: #030406; overflow: hidden; }
+  body { font: 13px/1.5 "Cascadia Mono", Consolas, Menlo, monospace; color: #c9c6d6; }
+  #stage { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; cursor: grab; touch-action: none; }
+  #stage:active { cursor: grabbing; }
+  #stage.double { width: 200vw; height: 200vh; transform: scale(.5); transform-origin: 0 0; }
+  header { position: fixed; left: 24px; top: 20px; width: 214px; pointer-events: none; }
+  header button { pointer-events: auto; }
+  #about { margin-bottom: 14px; }
+  #people { margin-top: 18px; }
+  #people div { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  #people h2 { flex-basis: 100%; margin: 0; font-size: 14px; color: #ecdcc4; }
+  h1 { margin: 0; font-size: 26px; line-height: 1.2; color: #ecdcc4; }
+  header p { margin: 4px 0 0; color: #b5b2c2; }
+  #role { color: #f0a552; }
+  nav { position: fixed; left: 24px; right: 24px; bottom: 20px; display: flex; flex-wrap: wrap; gap: 8px 24px; pointer-events: none; }
+  nav div { display: flex; flex-wrap: wrap; gap: 6px; pointer-events: auto; }
+  #moves { position: fixed; right: 0; top: 0; bottom: 0; width: 236px; box-sizing: border-box; padding: 20px 24px 20px 12px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3a3d4d transparent; }
+  #moves div { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; }
+  #moves h2 { flex-basis: 100%; margin: 0; font-size: 14px; color: #ecdcc4; }
+  nav { padding-right: 236px; }
+  button { font: inherit; color: #ecdcc4; background: #14161fe0; border: 1px solid #3a3d4d; padding: 6px 10px; cursor: pointer; }
+  button:hover { border-color: #f0a552; }
+  button[aria-pressed=true] { background: #f0a552; border-color: #f0a552; color: #14100a; }
+  :focus-visible { outline: 2px solid #f0a552; outline-offset: 2px; }
+  #error { position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; max-width: 40ch; padding: 24px; }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<header><h1></h1><p id="role"></p><p id="about"></p><button id="remove" hidden></button><section id="people" aria-label="Characters"></section></header>
+<aside id="moves" aria-label="Movements"></aside>
+<nav>
+  <div role="group" aria-label="Look at"><button data-view="full">Full</button><button data-view="face">Face</button><button data-view="chest">Chest</button><button data-view="belt">Belt</button><button data-view="hands">Sword hand</button><button data-view="feet">Feet</button><button data-view="back">Back</button></div>
+  <div role="group" aria-label="Picture style"><button data-style="model">3D model</button><button data-style="painted">Painted</button><button data-style="ascii">ASCII</button></div>
+  <div><button data-slow aria-pressed="false">Slow motion</button></div>
+</nav>
+<div id="error" role="alert" hidden></div>
+<script type="module" src="/src/viewer/viewer.js"></script>
+</body>
+</html>

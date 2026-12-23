@@ -12,7 +12,13 @@ A 3D browser game drawn entirely with ASCII characters. No engine, no libraries,
 | WASD / arrows | Move (screen-relative) |
 | Shift | Run |
 | Space | Jump |
-| Click / J | Slash (click aims at the cursor, or straight ahead in the view from behind) |
+| Click / J | Cut (aims at the cursor, or straight ahead in the view from behind). Repeat for a chain of three. Different when running, falling or with the sword sheathed |
+| K | Hold to gather strength, let go for a full circle |
+| T / G | Thrust / kick |
+| Right button / L | Hold to guard. The first moment of it parries |
+| Q | Dodge, in the direction you are moving or straight back |
+| X | Draw or sheathe the sword |
+| 1 - 9 | Bow, sit, pray, lie down, drink, name tags, pick up, talk, hat. Walking ends them |
 | Mouse | Look around in the view from behind. Click to capture the mouse, Esc to free it |
 | C | Switch between the high view and the view behind the hero |
 | F | Switch the picture style: ASCII or painted (also in the map menu) |
@@ -90,6 +96,18 @@ that sounds like: which recording, how loud, how deep, from which side. `CUES` i
 to change or add one. `MOODS` sets the background per map look; a map can override it with
 `look: { base: 'night', sound: { crickets: 0 } }`. To add a recording, put `name-1.ogg` in `sounds/` and
 list it in `src/game/sounds.js`.
+
+## Characters
+
+`http://localhost:5173/characters.html` shows the whole cast up close: pick someone, turn, zoom, play every move they know, and switch picture style. `#chiyo` at the end links straight to one of them.
+
+- `src/game/figure.js`: shared parts for people. `face({ jaw, nose, scar, ... })` makes a face from a few numbers; also hair, hands, sandals, swords.
+- `src/game/samurai.js`: the hero, Akiyama Toma, built from those parts. `src/game/garments.js` is his moving cloth.
+- `src/game/moves.js`: every movement as a list of key poses. To add one, add an entry to `MOVES`; the top of the file explains the format.
+- `src/game/player.js` picks the move, blends it with walking and solves arms and legs. `player.hit({ from, hard, fatal })` is for enemies: it answers `dodged`, `parried`, `blocked` or `hurt`.
+- `src/game/cast/`: everyone else, one file each. `cast/index.js` lists them and explains what a figure is made of. To add someone, write a file and list it there.
+- `src/game/wardrobe.js`: clothes, hair and armour that several people wear, with colors passed in.
+- The story they belong to is in `docs/story/the-eighth-name.md`.
 
 ## Layout
 

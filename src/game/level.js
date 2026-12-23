@@ -43,11 +43,11 @@ export class Level {
     return [...this.props.items(), ...this.hangings.items(), ...this.koi.flatMap((k) => k.items())];
   }
 
-  /** Sword swing: cut reeds, knock props, swing whatever hangs. */
-  slash(at, yaw, inArc) {
+  /** Sword swing, or a blunt kick: cut reeds, knock props, swing whatever hangs. */
+  slash(at, yaw, inArc, blunt = false) {
     const r = this.world.grass.reeds;
     let cut = 0;
-    for (let i = 0; i < r.length; i += 8) {
+    if (!blunt) for (let i = 0; i < r.length; i += 8) {
       if (r[i + 3] < 0.4 || Math.abs(r[i + 1] - at[1]) > 1 || !inArc(r[i], r[i + 2], 2.2)) continue;
       this.fx.chaff([r[i], r[i + 1], r[i + 2]]);
       r[i + 3] = 0.16 + Math.random() * 0.14;
@@ -63,7 +63,7 @@ export class Level {
     if (this.hangings.slash(inArc, at, yaw)) this.fx.cue('flap', { pos: tip });
     // Blade against something that does not move: a wall, a tree, a lantern.
     const wall = [...this.physics.near(tip[0], tip[2], 0.4)].find((s) => s.tag && s.y1 > tip[1] && s.y0 < tip[1] && Physics.footprint(s, tip[0], tip[2]).d < 0.35);
-    if (!wall) return;
+    if (!wall || blunt) return;
     this.fx.cue('clang', { pos: tip, on: wall.tag });
     if (wall.tag === 'stone' || wall.tag === 'metal') this.fx.sparks(tip, 9);
   }
