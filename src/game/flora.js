@@ -23,11 +23,24 @@ function clump(mb, rand, c, r, kind, seed) {
     const p = add(c, [d[0] * k, d[1] * k * flat, d[2] * k]);
     const u = normalize(cross(d, [rand() - 0.5, rand() - 0.5, rand() - 0.5])), v = cross(d, u);
     const s = 0.10 + rand() * 0.11, n = normalize([d[0], d[1] + 0.35, d[2]]);
-    const tint = 0.65 + rand() * 0.6;
-    mb.paint(MAT.FOLIAGE, leaf.map((x) => x * tint), 0.05 + rand() * 0.05);
-    const at = (x, y) => add(p, add(scale(u, x * s), scale(v, y * s * 0.7)));
+    // Pale young leaves on top of the clump, dark old ones underneath; a few have turned.
+    const tint = (0.58 + rand() * 0.5) * (0.80 + 0.38 * Math.min(h, 1)), turned = rand() < 0.07 ? 1.35 : 1;
+    mb.paint(MAT.FOLIAGE, [leaf[0] * tint * turned, leaf[1] * tint, leaf[2] * tint * (2 - turned)], 0.05 + rand() * 0.05);
+    const at = (x, y) => add(p, add(scale(u, x * s * 1.15), scale(v, y * s * 0.62)));
     mb.tri(at(-1, 0), at(0, -1), at(1, 0), n);
     mb.tri(at(-1, 0), at(1, 0), at(0, 1), n);
+  }
+}
+
+/** Low shrub at the current origin: a few overlapping clumps, in bloom if given a flower color. */
+export function growBush(mb, rand, r, leaf, flower) {
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.1 + rand(), k = i ? r * 0.42 : 0, s = r * (i ? 0.62 : 0.8), c = [Math.cos(a) * k, s * 0.55, Math.sin(a) * k];
+    clump(mb, rand, c, s, { leaf, flat: 0.85, cards: 26 }, rand() * 60);
+    if (flower) for (let j = 0; j < 12; j++) {
+      const b = rand() * 6.283, h = rand() * 0.9, w = Math.sqrt(1 - h * h), t = 0.8 + rand() * 0.35;
+      mb.paint(MAT.CLOTH, flower.map((v) => v * t), 0.05).blob(add(c, [Math.cos(b) * w * s * 1.05, h * s * 0.92, Math.sin(b) * w * s * 1.05]), 0.085, 0.06, 0.085, 0.3, j, 5);
+    }
   }
 }
 

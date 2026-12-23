@@ -1,6 +1,7 @@
 import { MAT } from '../engine/materials.js';
 import { add, clamp, length, mul, quatToMat, scale, scaling, sub, transformDir, transformPoint } from '../engine/math.js';
 import { MeshBuilder } from '../engine/mesh.js';
+import { bar } from '../maps/parts.js';
 import { applyImpulse, wake } from '../engine/physics.js';
 
 const MAX_DEBRIS = 70;
@@ -26,18 +27,32 @@ function meshes(renderer) {
       for (const a of [-0.44, 0.44]) for (const b of [-0.44, 0.44]) {
         mb.box(a, b, 0, 0.12, 0.12, 1); mb.box(a, 0, b, 0.12, 1, 0.12); mb.box(0, a, b, 1, 0.12, 0.12);
       }
+      // A diagonal brace on each side, and nail heads at the corners.
+      for (const s of [-1, 1]) {
+        bar(mb, [-0.38, -0.38 * s, s * 0.468], [0.38, 0.38 * s, s * 0.468], 0.11, 0.05); bar(mb, [s * 0.468, -0.38 * s, -0.38], [s * 0.468, 0.38 * s, 0.38], 0.05, 0.11);
+      }
+      mb.paint(MAT.METAL, [0.34, 0.34, 0.38]);
+      for (const s of [-1, 1]) for (const a of [-0.44, 0.44]) for (const b of [-0.44, 0.44]) mb.box(a, b, s * 0.503, 0.04, 0.04, 0.012).box(s * 0.503, a, b, 0.012, 0.04, 0.04).box(a, s * 0.503, b, 0.04, 0.012, 0.04);
     }),
     chest: build((mb) => {
       mb.paint(MAT.PLANKS, [0.44, 0.28, 0.20]).box(0, 0, 0, 0.94, 0.94, 0.94);
       mb.paint(MAT.METAL, [0.50, 0.52, 0.60]);
       for (const a of [-0.32, 0.32]) mb.box(a, 0, 0, 0.13, 1, 1).box(0, a, 0, 1, 0.13, 1);
+      // Iron corners, and a dark seam where the lid closes.
+      for (const a of [-0.45, 0.45]) for (const b of [-0.45, 0.45]) for (const c of [-0.45, 0.45]) mb.box(a, b, c, 0.125, 0.125, 0.125);
+      mb.paint(MAT.WOOD, [0.10, 0.07, 0.06]).box(0, 0.20, 0, 0.952, 0.035, 0.952);
       mb.paint(MAT.METAL, [1.0, 0.72, 0.30]).box(0, 0, 0.49, 0.16, 0.2, 0.04).box(0.49, 0, 0, 0.04, 0.2, 0.16);
     }),
     stone: build((mb) => {
-      mb.paint(MAT.STONE, [0.60, 0.61, 0.68]).box(0, 0, 0, 1, 0.9, 0.9).box(0, 0, 0, 0.9, 1, 0.9).box(0, 0, 0, 0.9, 0.9, 1);
+      // Quarried block: corners knocked off, worn unevenly.
+      mb.paint(MAT.STONE, [0.62, 0.63, 0.69]).surface(20, 12, (u, v) => {
+        const a = -u * Math.PI * 2, b = (v - 0.5) * Math.PI, d = [Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b)];
+        const flat = 0.5 / Math.max(...d.map(Math.abs)), k = Math.min(flat, 0.70) * (0.97 + 0.03 * Math.sin(d[0] * 9 + d[1] * 7) * Math.sin(d[2] * 8));
+        return d.map((c) => c * k);
+      });
     }),
     jar: build((mb) => {
-      mb.paint(MAT.CERAMIC, [0.70, 0.38, 0.25]).lathe([[0, -0.5], [0.24, -0.5], [0.42, -0.1], [0.40, 0.18], [0.20, 0.36], [0.24, 0.46], [0, 0.44]], 14);
+      mb.paint(MAT.CERAMIC, [0.70, 0.38, 0.25]).lathe([[0, -0.5], [0.24, -0.5], [0.36, -0.28], [0.42, -0.06], [0.40, 0.18], [0.30, 0.31], [0.20, 0.36], [0.20, 0.40], [0.25, 0.46], [0, 0.44]], 18);
       mb.paint(MAT.CLOTH, [0.85, 0.80, 0.70]).lathe([[0.425, 0.02], [0.43, 0.06], [0.42, 0.10]], 14);
       mb.paint(MAT.CLOTH, [0.75, 0.70, 0.60]).lathe([[0.26, 0.42], [0.25, 0.48], [0, 0.53]], 12);
     }),

@@ -281,12 +281,15 @@ void main() {
   float gloss = 0.0;
   bool sideX = abs(n.x) > abs(n.z);
   vec3 q = vLocal;
-  float along = sideX ? q.z : q.x;
+  // Patterns run along the wall, whichever of eight ways it faces.
+  float way = abs(n.y) > 0.995 ? 0.0 : floor(atan(n.z, n.x) / 0.7853982 + 0.5) * 0.7853982;
+  vec2 facing_ = vec2(cos(way), sin(way));
+  float along = dot(q.xz, vec2(-facing_.y, facing_.x));
 
   // Surface relief in metres. Each material below shapes it, and the light then falls on the bumps.
   float h = 0.0;
   // Which way a slope runs down, for things laid in courses: tiles and thatch.
-  float across = along, down = sideX ? q.x * sign(n.x) : q.z * sign(n.z);
+  float across = along, down = dot(q.xz, facing_);
 
   if (vMat == M_GRASS) {
     float tuft = fbm(q.xz * 3.1), patchy = fbm(q.xz * 0.33 + 4.0);
@@ -405,9 +408,9 @@ void main() {
     float straw = vnoise(vec2(across * 17.0, (q.y + down) * 1.6)), clump_ = vnoise(vec2(across * 3.2, down * 0.9));
     float run = down * 1.25 + (straw - 0.5) * 0.16 + (clump_ - 0.5) * 0.18, lip = fract(run);
     if (abs(n.y) < 0.25) lip = 0.7;
-    alb *= (0.52 + 0.80 * straw) * (0.72 + 0.5 * clump_) * mix(0.52, 1.08, smoothstep(0.0, 0.28, lip));
+    alb *= (0.52 + 0.80 * straw) * (0.72 + 0.5 * clump_) * mix(0.68, 1.06, smoothstep(0.0, 0.34, lip));
     alb = mix(alb, alb * vec3(0.62, 0.66, 0.66), smoothstep(0.45, 0.8, fbm(q.xz * 0.6 + 6.0)) * 0.8);    // old, grey reed
-    h = lip * 0.05 + straw * 0.035;
+    h = lip * 0.035 + straw * 0.04;
   } else if (vMat == M_BAMBOO) {
     float node = abs(fract(q.y * 1.7) - 0.5);
     alb *= mix(0.40, 1.0, smoothstep(0.02, 0.07, node)) * (1.0 + 0.35 * smoothstep(0.13, 0.08, node));
