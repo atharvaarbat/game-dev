@@ -1,7 +1,7 @@
 import { MAT } from '../engine/materials.js';
 import { mul, rotX, rotY, rotZ, translation } from '../engine/math.js';
 import { growBush, growTree } from '../game/flora.js';
-import { LAMP, WINDOW, arch, bannerCloth, bar, barrel, boulder, bracket, curtainCloths, gableRoof, hipRoof, railing, strawRope } from './parts.js';
+import { LAMP, WINDOW, arch, bannerCloth, bar, barrel, boulder, bracket, curtainCloths, gableRoof, hipRoof, railing, spray, strawRope } from './parts.js';
 
 /**
  * Everything a map can contain. Each entry:
@@ -24,16 +24,6 @@ const box = (s) => [s, s];
 const tint = (c, k) => c.map((v) => v * k);
 const IRON = [0.30, 0.31, 0.35], BRASS = [0.72, 0.56, 0.28], STRAW = [0.66, 0.54, 0.32];
 
-/** A few long thin leaves arching out from `c`, as on bamboo and ferns. */
-function spray(mb, rand, c, n, len, color, { droop = 0.5, wide = 0.055, rise = 0.2 } = {}) {
-  for (const i of range(n)) {
-    const a = rand() * 6.283, l = len * (0.6 + rand() * 0.6), dx = Math.cos(a), dz = Math.sin(a), y = rise * (rand() * 1.4 - 0.4) * l, k = 0.6 + rand() * 0.8;
-    const p = (t, s) => [c[0] + dx * l * t - dz * s * wide, c[1] + i * 0.006 + y * t - droop * l * t * t, c[2] + dz * l * t + dx * s * wide], up = [dx * 0.4, 0.8, dz * 0.4];
-    mb.color = tint(color, k);
-    mb.tri(p(0, 0), p(0.45, 1), p(0.45, -1), up);
-    mb.tri(p(0.45, 1), p(1, 0), p(0.45, -1), up);
-  }
-}
 /** Round fruit or sacks heaped in a shallow basket. */
 function basket(mb, rand, x, y, z, r, color) {
   mb.paint(MAT.STRAW, STRAW).at(translation(x, y, z), () => mb.lathe([[r * 0.7, 0], [r, r * 0.55], [r * 1.06, r * 0.6], [r * 0.9, r * 0.55], [r * 0.6, r * 0.2], [0, r * 0.2]], 10));

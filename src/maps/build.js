@@ -5,6 +5,7 @@ import { Physics } from '../engine/physics.js';
 import { CATALOG } from './catalog.js';
 import { normalizeMap } from './format.js';
 import { plotDistance, tangent } from './geometry.js';
+import { scatterLitter, wear } from './litter.js';
 import { exitObjects, plotOf, resolveObjects } from './layout.js';
 import { COLORS } from './parts.js';
 import { MARGIN, WATER_Y, makeTerrain } from './terrain.js';
@@ -94,6 +95,7 @@ export function buildMap(source) {
     world.hangings.lines.push(...p.ropes);
     world.hangings.cloths.push(...p.cloths);
   }
+  meshes.push(scatterLitter(def, terrain, all));
   world.mesh = new Float32Array(meshes.reduce((n, m) => n + m.length, 0));
   meshes.reduce((at, m) => { world.mesh.set(m, at); return at + m.length; }, 0);
   world.grass = scatterGrass(def, terrain, all, rng(def.seed * 53 + 11));
@@ -108,7 +110,7 @@ function landscape(def, flats, C) {
   const key = JSON.stringify([seed, bounds, ground, ponds, rivers, paths, floors, look, C, flats, bridges]);
   if (lastLand?.key === key) return lastLand;
   const terrain = makeTerrain(def, flats), mb = new MeshBuilder(), rand = rng(seed * 31 + 7);
-  drawGround(mb, def, terrain);
+  drawGround(mb, def, terrain, flats);
   drawHills(mb, def, terrain);
   for (const f of floors) mb.paint(MAT.PAVING, C.paving).box(f.x, 0, f.z, f.w, 0.14, f.d);
   for (const p of terrain.paths) drawPath(mb, p, terrain, C, look, rand);
@@ -117,13 +119,29 @@ function landscape(def, flats, C) {
   return lastLand;
 }
 
-function drawGround(mb, def, terrain) {
-  const { x0, x1, z0, z1 } = def.bounds, w = x1 - x0 + MARGIN * 2, d = z1 - z0 + MARGIN * 2;
-  mb.paint(MAT.GRASS, def.look.ground);
-  mb.surface(Math.round(w / 0.8), Math.round(d / 0.8), (u, v) => {
-    const x = x0 - MARGIN + u * w, z = z1 + MARGIN - v * d;
-    return [x, terrain.height(x, z), z];
+/** Color of the ground at a point: turf, worn to earth by feet and turning to mud at the water. */
+function groundColor(def, terrain, flats, x, z) {
+  const { ground, dirt, snow } = def.look, s = terrain.shore(x, z);
+  const bare = snow ? 0 : wear(terrain, flats, x, z), mud = smoothstep(1.1, 0.05, s);
+  return ground.map((g, i) => {
+    const worn = g + ((dirt[i] * 0.72 + g * 0.28) - g) * bare;
+    return worn + (dirt[i] * 0.55 - worn) * mud * (snow ? 0.4 : 0.9);
   });
+}
+
+function drawGround(mb, def, terrain, flats) {
+  const { x0, x1, z0, z1 } = def.bounds, w = x1 - x0 + MARGIN * 2, d = z1 - z0 + MARGIN * 2, S = 0.6;
+  const nx = Math.round(w / S), nz = Math.round(d / S), points = [];
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
+    const x = x0 - MARGIN + (i * w) / nx, z = z0 - MARGIN + (j * d) / nz, e = 0.4, h = terrain.height;
+    const n = [h(x - e, z) - h(x + e, z), 2 * e, h(x, z - e) - h(x, z + e)];
+    points.push([[x, h(x, z), z], n, groundColor(def, terrain, flats, x, z)]);
+  }
+  mb.paint(MAT.GRASS, def.look.ground);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const k = j * (nx + 1) + i;
+    for (const p of [k, k + nx + 1, k + nx + 2, k, k + nx + 2, k + 1]) { mb.color = points[p][2]; mb.vert(points[p][0], points[p][1]); }
+  }
 }
 
 /** Ground height anywhere, also far past the edge of the map. */
@@ -162,22 +180,29 @@ function drawPath(mb, path, terrain, C, look, rand) {
       next = 1.02;
       const [tx, tz] = tangent(line, i), off = (rand() - 0.5) * 0.7, x = line[i][0] - tz * off, z = line[i][1] + tx * off, r = 0.55 + rand() * 0.2;
       const spin = rand() * 3;
-      if (dry([x, z])) mb.paint(MAT.PAVING, C.stone).at(mul(translation(x, terrain.height(x, z), z), rotY(spin)), () => mb.cylinder(r, 0.5, -0.2, 0.05, 7));
+      const k = 0.8 + rand() * 0.35;
+      if (dry([x, z])) mb.paint(MAT.STONE, C.stone.map((c) => c * k)).at(mul(translation(x, terrain.height(x, z), z), rotY(spin)), () => mb.lathe([[r, -0.2], [r, 0.02], [r * 0.9, 0.065], [0, 0.075]], 9, 0.75 + rand() * 0.2));
     }
     return;
   }
   mb.paint(style === 'paved' ? MAT.PAVING : MAT.DIRT, style === 'paved' ? C.paving : look.dirt);
-  const COLS = 5, row = (i) => {
+  // Trodden paths fade into the turf at their edges and sink where cart wheels run.
+  const COLS = 7, verge = look.snow ? look.dirt : look.dirt.map((c, i) => c * 0.60 + look.ground[i] * 0.40);
+  const fade = (c) => (style === 'paved' ? C.paving : c === 0 || c === COLS ? verge : look.dirt), rut = (c) => (width > 2.2 && (c === 2 || c === 5) ? 0.03 : 0.055);
+  const row = (i) => {
     const [tx, tz] = tangent(line, i), ragged = style === 'paved' ? 0 : 0.5;
     return Array.from({ length: COLS + 1 }, (_, c) => {
       const s = c / COLS - 0.5, edge = c === 0 || c === COLS, w = width + (edge ? (noise2(line[i][0] * 0.9 + c * 9, line[i][1] * 0.9) - 0.5) * ragged * 2 : 0);
       const x = line[i][0] - tz * s * w, z = line[i][1] + tx * s * w;
-      return [x, terrain.height(x, z) + (edge ? -0.02 : style === 'paved' ? 0.07 : 0.05), z];
+      return [x, terrain.height(x, z) + (edge ? -0.02 : style === 'paved' ? 0.07 : rut(c)), z];
     });
   };
   for (let i = 1, a = row(0); i < line.length; i++) {
     const b = row(i);
-    if (dry(line[i]) && dry(line[i - 1])) for (let c = 0; c < COLS; c++) mb.quad(a[c], a[c + 1], b[c + 1], b[c]);
+    if (dry(line[i]) && dry(line[i - 1])) for (let c = 0; c < COLS; c++) {
+      const e = terrain.height, [x, , z] = a[c], n = [e(x - 0.4, z) - e(x + 0.4, z), 0.8, e(x, z - 0.4) - e(x, z + 0.4)];
+      for (const [p, k] of [[a[c], c], [a[c + 1], c + 1], [b[c + 1], c + 1], [a[c], c], [b[c + 1], c + 1], [b[c], c]]) { mb.color = fade(k); mb.vert(p, n); }
+    }
     a = b;
   }
 }
@@ -224,6 +249,13 @@ function scatterGrass(def, terrain, objects, rand) {
     const bank = s < 2.2 && noise2(x * 0.7 + 54, z * 0.7 + 50) > 0.5, patch = noise2(x * 0.17 + 90, z * 0.17 + 53) > 0.6;
     if (!(bank || patch) || !open(x, z, 0.8)) continue;
     reeds.push(x, terrain.height(x, z), z, 0.8 + look[0] * 0.6, look[1] * 6.28, 0.8, 0.3 + look[2] * 0.7, look[3] < 0.4 ? 1 : 0);
+  }
+  // Longer grass where nobody treads: at the foot of walls, stones and posts.
+  for (const p of plots) for (let i = 0; i < (p.hx + p.hz) * 9 * Math.min(1, def.grass.short); i++) {
+    const along = rand() * 2 - 1, side = rand() < 0.5 ? -1 : 1, off = 0.03 + rand() * 0.16, flip = rand() < p.hx / (p.hx + p.hz), look = [rand(), rand(), rand(), rand()];
+    const lx = flip ? along * p.hx : side * (p.hx + off), lz = flip ? side * (p.hz + off) : along * p.hz, x = p.x + p.c * lx + p.s * lz, z = p.z - p.s * lx + p.c * lz;
+    if (terrain.shore(x, z) < 0.3 || terrain.onFloor(x, z) || terrain.pathGap(x, z) < 0.05 || plots.some((q) => q !== p && plotDistance(q, x, z) < 0.05)) continue;
+    short.push(x, terrain.height(x, z), z, 0.22 + look[0] * 0.3, look[1] * 6.28, 0.7 + look[2] * 0.6, look[3], 0);
   }
   return { short: new Float32Array(short), reeds: new Float32Array(reeds) };
 }

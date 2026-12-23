@@ -399,9 +399,10 @@ void main() {
     // Trodden earth: pale and smooth where feet pass, with gravel pressed into it.
     vec2 g = q.xz * 3.4, i = floor(g);
     float pick = hash(i + 31.0), size = 0.12 + 0.26 * fract(pick * 17.0);
+    size *= 0.72 + 0.65 * vnoise(q.xz * 9.0);
     float pebble = step(0.70 + 0.28 * vnoise(q.xz * 0.6 + 40.0), pick) * smoothstep(size, size * 0.55, length((fract(g) - 0.5 - (vec2(fract(pick * 7.0), fract(pick * 29.0)) - 0.5) * 0.4) * vec2(1.0, 0.8 + 0.5 * fract(pick * 3.0))));
     alb = mix(alb, vec3(0.40, 0.38, 0.36) * (0.6 + 0.8 * fract(pick * 11.0)), pebble * 0.55);
-    h = lumps * 0.07 + pebble * 0.022;
+    h = lumps * 0.07 + pebble * 0.010;
     gloss = uWet * 0.15 * step(0.55, vnoise(q.xz * 0.9));
   } else if (vMat == M_THATCH) {
     // Reed in thick overlapping layers, each ending in a ragged lip that shades the one below.
@@ -428,7 +429,13 @@ void main() {
   } else if (vMat == M_WATER) {
     float depth = vColor.r;
     vec2 w = vPos.xz;
-    alb = mix(vec3(0.10, 0.17, 0.20), vec3(0.03, 0.06, 0.11), smoothstep(0.05, 0.6, depth));
+    // Near the bank the bed shows through: silt, stones and moving threads of light.
+    float day = smoothstep(0.5, 1.2, max(uSunColor.r, uSunColor.g)), stones = fbm(w * 2.6);
+    vec2 drift = vec2(vnoise(w * 1.3 + uTime * 0.25), vnoise(w * 1.3 - uTime * 0.21 + 7.0));
+    float threads = pow(1.0 - abs(vnoise(w * 2.2 + drift * 1.6) - 0.5) * 2.0, 9.0);
+    vec3 bed = vec3(0.24, 0.22, 0.15) * (0.45 + 1.1 * stones) * (1.0 + 1.3 * threads * day);
+    alb = mix(bed, vec3(0.05, 0.11, 0.12), smoothstep(0.04, 0.36, depth));
+    alb = mix(alb, vec3(0.03, 0.06, 0.11), smoothstep(0.30, 0.75, depth));
     // Foam breathes slowly and has soft edges; hard ones pop between glyphs.
     float lap = depth + sin(uTime * 0.6 + vnoise(w * 0.8) * 9.0) * 0.018;
     alb = mix(alb, vec3(0.34, 0.43, 0.50), smoothstep(0.13, 0.0, lap) * smoothstep(0.30, 0.62, vnoise(w * 1.9 + uTime * 0.05)));
@@ -445,7 +452,9 @@ void main() {
       slope += d / max(l, 0.05) * sin(front * 13.0) * smoothstep(0.5, 0.0, abs(front)) * r.w * exp(-r.z * 1.5);
     }
     n = normalize(vec3(slope.x, 1.0, slope.y));
-    glow = vec3(0.045, 0.06, 0.10) * pow(1.0 - max(dot(n, view), 0.0), 2.0) * 2.2;
+    // The sky lies on the surface, more the flatter you look at it.
+    float glance = pow(1.0 - max(dot(n, view), 0.0), 2.4);
+    glow = mix(vec3(0.045, 0.06, 0.10) * 1.6, uSky * 1.9 + uSunColor * 0.10, day) * (0.10 + 1.25 * glance);
     gloss = 1.0;
   } else if (vMat == M_FIRE || vMat == M_RAIN) {
     glow = alb;

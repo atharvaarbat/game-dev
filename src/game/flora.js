@@ -13,6 +13,9 @@ const KINDS = {
   pine: { leaf: [0.17, 0.36, 0.30], trunk: 0.9, cluster: 0.2, flat: 0.28, cards: 60 },
 };
 
+/** Color of the leaves a tree drops, or null if it drops none. */
+export const leafColor = (name) => (KINDS[name].bare || name === 'fir' || name === 'pine' ? null : KINDS[name].leaf);
+
 /** Clump of leaf cards around a dark core, shaded as if the clump were a ball. */
 function clump(mb, rand, c, r, kind, seed) {
   const { leaf, flat, cards } = kind;

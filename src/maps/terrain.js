@@ -49,7 +49,8 @@ export function makeTerrain(def, flats = []) {
     let d = 1e3;
     for (const p of ponds) d = Math.min(d, Math.hypot(x - p.x, z - p.z) - p.r);
     for (const r of rivers) d = gap(r, x, z, Math.min(d, 6));
-    return d;
+    // Banks wander a little; a perfect curve looks dug by machine.
+    return d < 3 ? d + (noise2(x * 0.85 + 40, z * 0.85 + 60) - 0.5) * 0.55 + (noise2(x * 2.3 + 9, z * 2.3 + 5) - 0.5) * 0.22 : d;
   };
   const levelled = flats.map((p) => ({ p, y: ground.slope ? hills(p.x, p.z) : Math.max(0, hills(p.x, p.z)) }));
   const exact = (x, z) => {
