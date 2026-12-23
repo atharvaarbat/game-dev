@@ -48,6 +48,7 @@ export class MeshBuilder {
     this.color = [1, 1, 1];
     this.mat = 0;
     this.sway = 0;
+    this.detail = 1;           // below 1, curved surfaces get fewer pieces: for people in a crowd
   }
 
   paint(mat, color, sway = 0) {
@@ -103,7 +104,8 @@ export class MeshBuilder {
   }
 
   /** Surface from point(u, v) with u, v in 0..1 and smooth normals. `tint(u, v)` colors it from place to place. */
-  surface(nu, nv, point, flip = false, tint) {
+  surface(nu, nv, point, flip = false, tint, keep = false) {
+    if (this.detail < 1) { const less = (n) => (n > 5 ? Math.max(5, Math.round(n * this.detail)) : n); nu = less(nu); if (!keep) nv = less(nv); }
     const e = 1e-3, vs = [];
     for (let j = 0; j <= nv; j++)
       for (let i = 0; i <= nu; i++) {
@@ -135,7 +137,7 @@ export class MeshBuilder {
       const r = profile[i][0] + (profile[i + 1][0] - profile[i][0]) * t;
       const y = profile[i][1] + (profile[i + 1][1] - profile[i][1]) * t;
       return [Math.cos(a) * r, y, Math.sin(a) * r * squash];
-    });
+    }, false, undefined, true);
   }
 
   cylinder(r0, r1, y0, y1, segs = 8) {

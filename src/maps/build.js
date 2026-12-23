@@ -19,7 +19,7 @@ const cache = new Map();
 /** Build one catalog object into world-space geometry, colliders, lights and so on. */
 function buildPiece(o, terrain, C, seed) {
   const entry = CATALOG[o.type], turn = ((o.turn ?? 0) * Math.PI) / 180;
-  const y = entry.absolute ? 0 : terrain.surface(o.x, o.z);
+  const y = entry.absolute ? 0 : o.afloat ? WATER_Y - 0.2 : terrain.surface(o.x, o.z);
   const key = JSON.stringify([o, seed, C, y, ...[-1, -0.5, 0, 0.5, 1].flatMap((t) => {
     const [w, d] = entry.size(o), dx = (Math.cos(turn) * w * t) / 2, dz = (-Math.sin(turn) * w * t) / 2;
     return [terrain.surface(o.x + dx, o.z + dz), terrain.surface(o.x + (Math.sin(turn) * d * t) / 2, o.z + (Math.cos(turn) * d * t) / 2)];

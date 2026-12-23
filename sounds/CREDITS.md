@@ -1,6 +1,6 @@
 # Sound credits
 
-Every recording here is real, not synthesised, and published under CC0 (public domain dedication).
+Every recording here except the music is real, not synthesised, and published under CC0 (public domain dedication).
 Credit is not required, but these people earned it. Files were trimmed, levelled and converted
 to Opus; loops were cross-faded so they repeat without a seam, and steady hum was filtered out.
 
@@ -26,3 +26,4 @@ to Opus; loops were cross-faded so they repeat without a seam, and steady hum wa
 | [Park ambiences](https://opengameart.org/content/park-ambiences) | Thimras | `loop-wind` (park_ambience_wind.wav) |
 | [Crickets ambient noise (loopable)](https://opengameart.org/content/crickets-ambient-noise-loopable) | Wolfgang_ | `loop-crickets` (crickets.mp3) |
 | [Crow caw](https://opengameart.org/content/crow-caw) | zeroisnotnull | `crow` (crow_caw.wav) |
+| `references/music/Bg Music.ogg` | supplied by the project owner; source and licence not recorded, confirm before publishing | `loop-music` |

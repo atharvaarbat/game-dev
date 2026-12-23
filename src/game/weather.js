@@ -5,6 +5,7 @@ export class Weather {
   constructor(calm) {
     this.calm = calm;            // reduced motion: no lightning
     this.gust = 1;
+    this.roof = 0;
     this.time = 0;
     this.begin({ kind: 'rain', start: false, fall: 75, clear: 80 });
   }
@@ -21,7 +22,8 @@ export class Weather {
     this.bolt = undefined;
   }
   toggle() { this.falling = !this.falling; this.clock = 0; }
-  get rain() { return this.plan.kind === 'snow' ? 0 : this.amount; }
+  /** `roof` 0..1 keeps the rain out, for scenes filmed indoors. */
+  get rain() { return this.plan.kind === 'snow' ? 0 : this.amount * (1 - this.roof); }
   get snow() { return this.plan.kind === 'snow' ? this.amount : 0; }
 
   update(dt) {

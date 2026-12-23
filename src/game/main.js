@@ -13,11 +13,15 @@ import { MapMenu } from './menu.js';
 import { Player } from './player.js';
 import { LOOPS, LOOP_PAD, SHOTS } from './sounds.js';
 import { Soundscape } from './soundscape.js';
+import episode1 from './story/episode1.js';
+import { Screen, Title } from './story/screen.js';
+import { Stage } from './story/stage.js';
 import { Weather } from './weather.js';
 
 const STEP = 1 / 120;
 const FADE = 0.35;               // seconds to fade out before a map change
 const FIRST_MAP = 'temple';
+const STORY = /^episode-1(?:\/(\w+))?$/;     // #episode-1 is the title screen, #episode-1/square starts at a part
 const $ = (q) => document.querySelector(q);
 
 function start() {
@@ -57,8 +61,67 @@ function start() {
     document.title = `${level.def.name} - ASCII Ronin`;
   }
 
+  // ---------------------------------------------------------------- the story
+  const progress = {
+    get: (id) => localStorage.getItem(`ascii-ronin-${id}`),
+    set: (id, part) => localStorage.setItem(`ascii-ronin-${id}`, part),
+  };
+  const story = new Stage({
+    renderer, fx: effects, player, camera, weather, screen: new Screen(), store: progress, getLevel: () => level, music: (on) => { sound.playing = on; },
+    loadMap(id) {
+      level?.dispose();
+      level = new Level(renderer, findMap(id), effects, weather.wind);
+      sound.enter(level.world);
+    },
+  });
+  story.onEnd = () => { progress.set(episode1.id, episode1.parts[0].id); openTitle(true); };
+  const opening = new Title({
+    begin: () => tell(episode1.parts[0].id), resume: () => tell(progress.get(episode1.id)),
+    explore: () => travel(FIRST_MAP),
+  });
+  let ready = null;                    // everyone in the episode, once they are built
+  function openTitle(again = false) {
+    story.backdrop();
+    story.titled = true;
+    document.body.classList.add('telling');
+    const at = episode1.parts.findIndex((p) => p.id === progress.get(episode1.id));
+    opening.show({ name: `Episode 1: ${episode1.name}`, saved: at > 0 ? episode1.parts[at].name : null, again });
+    input.enabled = false;
+    input.unlock();
+    document.title = 'The Eighth Name - ASCII Ronin';
+  }
+  /** Start the episode at a part, once its people are there. */
+  async function tell(part) {
+    opening.loading(0);
+    ready ??= story.prepare(episode1.people, (k) => opening.loading(k));
+    await ready;
+    if (!story.titled) return;         // went somewhere else while waiting
+    story.titled = false;
+    opening.hide();
+    input.enabled = true;
+    input.down.clear();
+    story.director.start(episode1, part);
+    updateMouse();
+  }
+
   /** Load a map by id. `from` is the map the hero walked out of, if any. */
   function enterMap(id, from) {
+    const told = STORY.exec(id);
+    if (told) {
+      if (story.active) story.leave();
+      openTitle();
+      history.replaceState(null, '', '#episode-1');
+      if (told[1]) tell(told[1]);
+      return;
+    }
+    if (story.active || story.titled) {
+      story.leave();
+      story.titled = false;
+      document.body.classList.remove('telling');
+      opening.hide();
+      input.enabled = true;
+      camera.film(null);
+    }
     const map = findMap(id) ?? findMap(FIRST_MAP);
     load(map, (def) => (from ? Level.arrival(def, from) : def.start));
     history.replaceState(null, '', `#${map.id}`);
@@ -72,7 +135,7 @@ function start() {
   }
   function updateTrip(dt) {
     if (!trip) {
-      const gate = !editor.active && level.exitAt(player.pos);
+      const gate = !editor.active && !story.active && !story.titled && level.exitAt(player.pos);
       if (gate) {
         sound.cue('gate', { pos: player.pos });
         travel(gate.to, level.def.id);
@@ -93,7 +156,7 @@ function start() {
     return at(level.world.terrain.surface(p[0], p[2]));      // second pass follows the slope
   };
   const editor = new Editor(renderer, $('#editor'), { getLevel: () => level, rebuild: (map) => { load(map); sound.cue('place'); }, pick: pickGround });
-  const menu = new MapMenu($('#maps'), { open: (id) => travel(id), onToggle: (shown) => { if (shown) input.unlock(); input.enabled = !shown; input.down.clear(); sound.cue('page'); } });
+  const menu = new MapMenu($('#maps'), { open: (id) => travel(id), onToggle: (shown) => { if (shown) input.unlock(); input.enabled = !shown && !story.titled; input.down.clear(); sound.cue('page'); } });
 
   /** How the picture is drawn: ASCII characters, or the painted look. */
   const styles = $('#style');
@@ -117,7 +180,8 @@ function start() {
   // Mouse capture is only granted straight from a key press or click, not from the game loop.
   addEventListener('keydown', (e) => { if (e.code === 'KeyC' && !e.repeat && input.enabled && !camera.chasing && !editor.active) input.lock(); });
 
-  player.onSlash = (at, yaw, { wide, blunt }) => level.slash(at, yaw, (x, z, reach) => {
+  player.onSlash = (at, yaw, move) => { story.struck(at, yaw, move); swing(at, yaw, move); };
+  const swing = (at, yaw, { wide, blunt }) => level.slash(at, yaw, (x, z, reach) => {
     const dx = x - at[0], dz = z - at[2], d = Math.hypot(dx, dz);
     return d < reach && (d < 0.5 || Math.abs(angleDelta(yaw, Math.atan2(dx, dz))) < (wide ? 4 : blunt ? 0.7 : 1.6));
   }, blunt);
@@ -131,6 +195,7 @@ function start() {
   const EVERYDAY = ['bow', 'sit', 'pray', 'lie', 'drink', 'tags', 'pickup', 'talk', 'brim'];
 
   const handle = (e) => {
+    if (story.key(e.code)) return;
     if (e.code === 'KeyJ') player.startSlash();
     else if (e.code === 'Click') {
       if (editor.active) return editor.place(e);
@@ -155,9 +220,9 @@ function start() {
   };
 
   /** Nearest lights to the hero. They fade out before losing their slot, so none pop. */
-  const pickLights = (time) => {
-    const near = level.lights
-      .map((l) => ({ l, d: Math.hypot(l.pos[0] - player.pos[0], l.pos[2] - player.pos[2]) }))
+  const pickLights = (time, at) => {
+    const near = [...level.lights, ...story.lamps]
+      .map((l) => ({ l, d: Math.hypot(l.pos[0] - at[0], l.pos[2] - at[2]) }))
       .sort((a, b) => a.d - b.d);
     const limit = Math.min(24, near[MAX_LIGHTS]?.d ?? 24);
     return near.slice(0, MAX_LIGHTS).map(({ l, d }) => {
@@ -178,7 +243,15 @@ function start() {
     requestAnimationFrame(frame);
   }
 
-  function advance(dt) {
+  // A fight should not go on behind a menu or another window.
+  let away = false;
+  addEventListener('blur', () => { away = true; });
+  for (const e of ['focus', 'pointerdown', 'keydown']) addEventListener(e, () => { away = false; });
+
+  function advance(real) {
+    const told = story.active || story.titled;
+    if (story.active && (menu.dialog.open || away)) real = 0;
+    const dt = story.active ? real * (story.freeze > 0 ? 0.06 : story.pace) : real;
     time += dt;
     input.take().forEach(handle);
     updateTrip(dt);
@@ -188,42 +261,45 @@ function start() {
     camera.turn(...input.takeMouse());
     const keys = input.move, move = camera.toWorld(keys);
     // Buttons that act for as long as they are held.
-    const guard = !editor.active && (input.down.has('KeyL') || input.guard), heavy = input.down.has('KeyK');
+    const steer = !told || story.playing;
+    const guard = steer && !editor.active && (input.down.has('KeyL') || input.guard), heavy = steer && input.down.has('KeyK');
     if (guard !== wasGuard) player.guard(wasGuard = guard);
     if (heavy !== wasHeavy) player.heavy(wasHeavy = heavy, aim());
-    player.face(aim(), dt);
+    if (steer) player.face(aim(), dt);
     for (debt += dt; debt >= STEP; debt -= STEP) {
-      player.step(STEP, move, input.run);
+      if (told) story.step(STEP, move, input.run); else player.step(STEP, move, input.run);
       level.physics.stepBodies(STEP);
       level.props.afterStep();
     }
     renderer.resize();
     weather.update(dt);
     level.update(dt, player, time);
-    const heroItems = player.pose(dt, debt / STEP, time, weather.wind);
-    effects.ambient(dt, player.pos, weather);
+    if (told) story.update(dt, real, input.down.has('Enter'));
+    const heroItems = told && !story.hero.visible ? [] : player.pose(dt, debt / STEP, time, weather.wind), focus = told ? story.focus : player.pos;
+    effects.ambient(dt, focus, weather);
     effects.update(dt, time, weather);
     const hero = { pos: player.pos, vel: player.body.vel, yaw: player.yaw, moving: keys[0] !== 0 || keys[1] !== 0 };
     camera.update(dt, hero, level.physics, renderer.w, renderer.h);
+    if (told) story.overlay(renderer.w, renderer.h);
 
     sound.update(dt, player, camera, weather);
 
     renderer.render({
-      dt, time, camera, hero: player.pos, lights: pickLights(time), grass: level.grass, particles: effects.inst,
-      items: [level.ground, ...heroItems, ...level.items(), ...editor.items(input.pointer)],
+      dt, time, camera, hero: focus, lights: pickLights(time, focus), grass: level.grass, particles: effects.inst,
+      items: [level.ground, ...heroItems, ...(told ? story.items(dt, debt / STEP, time, weather.wind) : []), ...level.items(), ...editor.items(input.pointer)],
       weather, look: level.def.look, ripples: effects.rippleData,
       worldShift: camera.shift,
-      heroShift: camera.toScreen(player.pos, renderer.w, renderer.h),
+      heroShift: camera.toScreen(focus, renderer.w, renderer.h),
     });
   }
 
   if (localStorage.getItem('ascii-ronin-view') === 'chase') { camera.toggle(0); camera.blend = 1; updateMouse(); }
-  enterMap(location.hash.slice(1) || FIRST_MAP);
+  enterMap(location.hash.slice(1) || episode1.id);
   addEventListener('hashchange', () => travel(location.hash.slice(1)));
   requestAnimationFrame(frame);
   // Handy in the console, and used to drive the game from automated checks.
   window.game = {
-    player, camera, renderer, input, weather, effects, governor, audio, sound, editor, menu, advance, travel, load, enterMap,
+    story, tell, player, camera, renderer, input, weather, effects, governor, audio, sound, editor, menu, advance, travel, load, enterMap,
     get level() { return level; },
   };
 }

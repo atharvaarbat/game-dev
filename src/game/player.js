@@ -55,9 +55,15 @@ class Dangle {
 
 /** Parts that differ between the left and the right side. */
 const PAIRED = new Set(['upperArm', 'foreArm', 'fist', 'palm', 'foot', 'sode']);
+/** Parts already on the graphics card, so a second person of the same figure costs nothing to build. */
+const BUILT = new WeakMap();
 /** Upload every part of a figure. Paired ones become nameL and nameR. */
-function assemble(renderer, parts) {
-  const make = (fn, side) => { const mb = new MeshBuilder(); fn(mb, side); return renderer.mesh(mb.build()); }, out = {};
+function assemble(renderer, figure) {
+  if (!BUILT.has(renderer)) BUILT.set(renderer, new Map());
+  const known = BUILT.get(renderer), { parts, detail = 1 } = figure;
+  if (known.has(figure)) return known.get(figure);
+  const make = (fn, side) => { const mb = new MeshBuilder(); mb.detail = detail; fn(mb, side); return renderer.mesh(mb.build()); }, out = {};
+  known.set(figure, out);
   for (const [name, fn] of Object.entries(parts)) {
     if (PAIRED.has(name)) { out[`${name}L`] = make(fn, 1); out[`${name}R`] = make(fn, -1); } else out[name] = make(fn);
   }
@@ -77,13 +83,17 @@ export class Player {
     this.height = this.pos[1];       // smoothed over stair steps
     this.yaw = Math.PI / 4;
     this.hat = true;
-    this.meshes = assemble(renderer, figure.parts);
+    this.meshes = assemble(renderer, figure);
+    this.hide = new Set(figure.hide);  // mesh names not to draw: things he does not carry yet, or has lost
+    this.unarmed = false;            // has a weapon but will not use it now
+    this.cover = false;              // fights with the sword still in its scabbard
     this.garments = new Garments(renderer, figure.cloth);
     this.ropeMesh = figure.rope && renderer.mesh(new Float32Array(0));
     this.trailMesh = renderer.mesh(new Float32Array(0));
     /** Things that swing from the belt, by mesh name. */
     this.dangles = Object.fromEntries(Object.entries(figure.dangles ?? {}).map(([name, at]) => [name, new Dangle(...at)]));
     this.onSlash = () => {};
+    this.extra = null;               // more moves he may be told to do, as scenes need
     this.relax();
   }
 
@@ -141,9 +151,9 @@ export class Player {
     if (this.shown) this.from = { pose: this.shown, t: 0, time: seconds };
   }
   /** This person's own version of a move, if there is one. */
-  known(name) { return this.figure.moves?.[name] ?? MOVES[name]; }
+  known(name) { return this.figure.moves?.[name] ?? MOVES[name] ?? this.extra?.[name]; }
   play(name, move = this.known(name)) {
-    if (move.sword === 'out' && !this.figure.weapon) return false;       // nothing to fight with
+    if (move.sword === 'out' && (!this.figure.weapon || this.unarmed)) return false;       // nothing to fight with
     // Everyday things are done with the sword put away, and fighting with it drawn.
     if (move.sword === 'in' && this.drawn) { this.queue = name; return name !== 'sheathe' && this.play('sheathe'); }
     if (move.sword === 'out' && !this.drawn) { this.queue = name; return this.play('unsheathe'); }
@@ -170,9 +180,10 @@ export class Player {
 
   /** Cut. Repeated, it becomes a chain of three; running, falling or sheathed it is a different cut. */
   startSlash(aim) {
-    if (!this.figure.weapon) return false;
+    if (!this.figure.weapon || this.unarmed) return false;
     return this.ask('cut', aim, () => {
       const { name, move } = this.action ?? {}, speed = Math.hypot(this.body.vel[0], this.body.vel[2]);
+      if (!this.drawn && this.cover) return this.play('cut1');
       if (!this.drawn) return this.play(this.known('draw') ? 'draw' : 'unsheathe');
       if (this.figure.weapon.kind === 'bow') return this.play('shoot');
       if (!this.body.grounded) return this.play('drop');
@@ -204,7 +215,7 @@ export class Player {
       return true;
     });
   }
-  toggleSword() { return !!this.figure.weapon && this.ask(this.drawn ? 'sheathe' : 'unsheathe'); }
+  toggleSword() { return !!this.figure.weapon && !this.unarmed && this.ask(this.drawn ? 'sheathe' : 'unsheathe'); }
   /** An everyday action. Asking for the same one again ends it. */
   act(name) {
     if (this.doing === name && this.known(name).loop) return this.rest();
@@ -219,13 +230,13 @@ export class Player {
     this.settle = move.legs ? 0 : out * 0.75;
     this.leave();
   }
-  /** A blow lands on him. Returns what became of it: 'dodged', 'parried', 'blocked' or 'hurt'. */
-  hit({ from, fatal = false, hard = false } = {}) {
+  /** A blow lands on him. `crush` goes through a guard. Returns what became of it: 'dodged', 'parried', 'blocked' or 'hurt'. */
+  hit({ from, fatal = false, hard = false, crush = false } = {}) {
     if (this.safe) return 'dodged';
     if (this.action?.move.down) return 'hurt';
     if (from) this.yaw = Math.atan2(from[0] - this.body.pos[0], from[2] - this.body.pos[2]);
     this.queue = null;
-    if (this.doing === 'guard' && !fatal) {
+    if (this.doing === 'guard' && !fatal && !crush) {
       const early = this.action.t < PARRY && this.action.fresh !== false;
       this.play(early ? 'parry' : 'block');
       this.queue = this.held ? 'guard' : null;
@@ -297,8 +308,8 @@ export class Player {
         this.body.vel[0] += f[0] * speed * g;
         this.body.vel[2] += f[2] * speed * g;
       }
-      if (move.trail && passed(move.trail[0])) this.fx.cue('swing', { pos: this.body.pos, side: a.name === 'cut2' || a.name === 'rush' ? -1 : 1, heavy: move.heavy });
-      for (const t of move.hit ?? []) if (passed(t)) this.onSlash(this.body.pos, this.yaw, move);
+      if (move.trail && passed(move.trail[0])) this.fx.cue('swing', { pos: this.body.pos, side: a.name === 'cut2' || a.name === 'rush' ? -1 : 1, heavy: move.heavy, dull: this.cover || move.dull });
+      for (const t of move.hit ?? []) if (passed(t)) this.onSlash(this.body.pos, this.yaw, this.cover ? { ...move, blunt: true } : move);
       const over = !move.loop && a.t >= move.time, open = a.t >= (move.cancel ?? move.time) && !move.down;
       if (over) { this.blendOver(0.2); this.leave(); }
       else if (moving && move.calm && a.t > 0.3 && (move.loop || (open && !move.legs))) this.rest();
@@ -317,7 +328,7 @@ export class Player {
     else if (what.startsWith('take ')) this.taken = what.slice(5);
     else if (what.startsWith('drop ')) this.taken = null;
     else {
-      this.fx.cue(what, { pos: at });
+      this.fx.cue(this.cover && what === 'draw' ? 'cloth' : what, { pos: at });
       if (what === 'parry' && this.swordAt) this.fx.sparks?.(this.swordAt, 14);
       if (what === 'thud' || what === 'knees' || what === 'skid') this.fx.dust(at, what === 'thud' ? 12 : 5, this.wading);
     }
@@ -510,13 +521,13 @@ export class Player {
     const m = this.meshes, bounds = { center: add(this.pos, [0, 0.95, 0]), radius: 1.8 };
     const item = (mesh, model, extra) => ({ mesh, model, fine: true, bounds, ...extra }), items = [];
     /** Not everyone has every part. */
-    const put = (name, model) => { if (m[name]) items.push(item(m[name], model)); };
+    const put = (name, model) => { if (m[name] && !this.hide.has(name)) items.push(item(m[name], model)); };
     const sayas = mul(torso, translation(0.170, 1.050, 0.120), rotX(P.saya[0]), translation(-0.170, -1.050, -0.120));
     put('torso', torso); put('head', head);
     put('upperArmR', armR.upper); put('foreArmR', handR.fore); put(holding ? 'fistR' : 'palmR', handR.hand); put('sodeR', sodeR);
     put('upperArmL', armL.upper); put('foreArmL', handL.fore); put(clasped || carrying ? 'fistL' : 'palmL', handL.hand); put('sodeL', sode);
     for (const [name, model] of legs) put(name, model);
-    put('sayas', sayas);
+    put(this.cover && this.drawn && m.cover ? 'shortSaya' : 'sayas', sayas);
     const hung = Object.fromEntries(Object.entries(this.dangles).map(([name, d]) => [name, d.update(torso, dt)]));
     const lying = P.hat[0], blink = (time * 0.23 + 0.06 * Math.sin(time * 0.7)) % 1 < 0.028 || this.doing === 'pray' && lying < 0.1 && this.action.t > 1.8 || this.doing === 'die' && this.action.t > 1.6;
     if (blink) put('lids', head);
@@ -536,7 +547,8 @@ export class Player {
       if (this.drawn) {
         const bare = clamp(P.bare[0], 0.02, 1);
         put('hilt', sword);
-        put('blade', bare > 0.99 ? sword : mul(sword, translation(0, -0.069, 0), scaling(1, bare, Math.max(bare, 0.35)), translation(0, 0.069, 0)));
+        if (this.cover && m.cover) put('cover', sword);
+        else put('blade', bare > 0.99 ? sword : mul(sword, translation(0, -0.069, 0), scaling(1, bare, Math.max(bare, 0.35)), translation(0, 0.069, 0)));
       } else put('hilt', mul(sayas, upright(HILT, scale(INTO, -1), [0, -1, 0])));
     } else if (gun.kind === 'bow') put('weapon', this.drawn ? leftFist : mul(torso, gun.carry));
     else if (gun.kind) {
@@ -570,7 +582,7 @@ export class Player {
     for (const p of this.trail) p.age += dt;
     const { action: a } = this, life = a?.move.heavy ? 0.17 : 0.12;
     this.trail = this.trail.filter((p) => p.age < life);
-    if (a?.move.trail && a.t > a.move.trail[0] && a.t < a.move.trail[1] && this.drawn) {
+    if (a?.move.trail && a.t > a.move.trail[0] && a.t < a.move.trail[1] && this.drawn && !this.cover && !a.move.dull) {
       const reach = this.figure.weapon?.reach ?? 1.04, tip = add(hand, scale(blade, reach));
       this.trail.push({ tip, base: add(hand, scale(blade, reach * 0.4)), age: 0 });
       this.fx.spark(tip, scale(normalize(sub(tip, add(this.pos, [0, 1, 0]))), 2.5));

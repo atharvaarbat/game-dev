@@ -81,6 +81,13 @@ export class GameCamera {
     this.idle = 0;
   }
 
+  /** Film from a fixed place instead of following the hero: { eye, target, fov in degrees }. null goes back to him. */
+  film(shot) {
+    if (!shot) { if (this.shot) { this.blend = this.chasing ? 1 : 0; this.size = null; } this.shot = null; return; }
+    this.shot = shot;
+    if (shot.cut) this.size = null;
+  }
+
   /** hero: { pos, vel, yaw, moving }. Hills lift the drone slowly; jumps and stairs do not. */
   update(dt, { pos, vel, yaw, moving }, physics, w, h) {
     const k = damp(5, dt);
@@ -99,13 +106,20 @@ export class GameCamera {
     const follow = damp(16, dt);
     this.pivot = this.pivot.map((v, i) => lerp(v, pos[i] + (i === 1 ? CHASE.pivot : 0), i === 1 ? damp(9, dt) : follow));
 
-    this.blend = clamp(this.blend + ((this.chasing ? 1 : -1) * dt) / SWOOP, 0, 1);
-    this.aim(physics, dt);
+    if (this.shot) {
+      const { eye, target, fov = 34, near = 0.12, far = 150 } = this.shot;
+      Object.assign(this, { eye, target, fov: rad(fov), near, far, blend: 1, forward: normalize(sub(target, eye)) });
+      this.right = normalize(cross(this.forward, [0, 1, 0]));
+      this.up = cross(this.right, this.forward);
+    } else {
+      this.blend = clamp(this.blend + ((this.chasing ? 1 : -1) * dt) / SWOOP, 0, 1);
+      this.aim(physics, dt);
+    }
 
     const old = this.size === `${w}x${h}` ? this.viewProj : null, anchor = this.anchor;
     this.size = `${w}x${h}`;
     this.viewProj = mul(perspective(this.fov, w / h, this.near, this.far), lookAt(this.eye, this.target));
-    this.anchor = add(this.eye, scale(this.forward, lerp(this.drone.distance, 14, this.blend)));
+    this.anchor = add(this.eye, scale(this.forward, this.shot ? Math.hypot(...sub(this.target, this.eye)) : lerp(this.drone.distance, 14, this.blend)));
     // Scroll the glyph grid with what it covers, so characters stick to the world.
     if (old && anchor) {
       const a = project(old, anchor), b = project(this.viewProj, anchor);

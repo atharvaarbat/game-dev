@@ -14,7 +14,7 @@ export const SHOTS = {
  * LOOP_PAD of extra sound on both ends, because compression muddies the very edges.
  */
 export const LOOPS = {
-  birds: 28.8, crickets: 10.17494, drone: 6.7, fire: 26.8, pond: 6.2,
+  birds: 28.8, crickets: 10.17494, drone: 6.7, fire: 26.8, music: 18.62, pond: 6.2,
   rain: 24.5, river: 24.8, 'scrape-stone': 1.1, 'scrape-wood': 0.85594, wind: 16.3,
 };
 export const LOOP_PAD = 0.1;

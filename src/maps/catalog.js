@@ -33,6 +33,17 @@ function basket(mb, rand, x, y, z, r, color) {
   }
 }
 
+/** Colliders that follow a tiled gable roof, in strips low enough to walk up. */
+export const roofHeight = (y, hz, rise, z) => y + rise * Math.max(0, 1 - Math.abs(z) / hz) ** 1.35;
+function roofSteps(k, y, hx, hz, rise) {
+  const n = 9;
+  k.mb.paint(MAT.CERAMIC, k.C.roof);
+  for (const s of [-1, 1]) for (const i of range(n)) {
+    const z = ((i + 0.5) / n) * hz, top = roofHeight(y, hz, rise, z) + 0.03;
+    k.block(0, top - 0.2, s * z, hx * 2, 0.4, hz / n);
+  }
+}
+
 export const CATALOG = {
   // ------------------------------------------------------------ buildings
   hall: {
@@ -80,8 +91,8 @@ export const CATALOG = {
   },
   house: {
     group: 'Buildings', level: true, fixed: true, size: (o) => [(o.w ?? 6) + 1.6, (o.d ?? 5) + 1.8],
-    /** roof: 'thatch' | 'tile'. lit: windows glow. */
-    build(k, { w = 6, d = 5, roof = 'thatch', lit = true }) {
+    /** roof: 'thatch' | 'tile'. lit: windows glow. walk: the roof can be stood on. */
+    build(k, { w = 6, d = 5, roof = 'thatch', lit = true, walk = false }) {
       const { mb, C } = k, h = 2.7, z = d / 2;
       mb.paint(MAT.MASONRY, C.darkStone);
       k.solid(0, 0.1, 0.25, w + 0.6, 0.3, d + 1.1);
@@ -139,6 +150,7 @@ export const CATALOG = {
       curtainCloths(door, 2.24, z + 0.16, 1.5, 0.7, 2, k.rand() < 0.5 ? C.bannerB : C.bannerA).forEach(k.cloth);
       if (roof === 'thatch') gableRoof(k, h + 0.12, 0, w / 2 + 0.75, z + 0.85, d * 0.62, { mat: MAT.THATCH, color: C.thatch, flare: 0.1, thick: 0.42 });
       else gableRoof(k, h + 0.12, 0, w / 2 + 0.7, z + 0.8, d * 0.42, { flare: 0.3 });
+      if (walk) roofSteps(k, h + 0.12, w / 2 + 0.7, z + 0.8, d * 0.42);
     },
   },
   pagoda: {
@@ -786,6 +798,140 @@ export const CATALOG = {
       hipRoof(k, 0, 1.88, 0, 0.95, 0.6, 0.05);
       mb.paint(MAT.METAL, bronze);
       k.post(0, 0, 0.6, -1, 1.9);
+    },
+  },
+
+  // ------------------------------------------------------------ for the story
+  /** A gravestone nobody was allowed to write on. */
+  blankStone: {
+    group: 'Details', fixed: true, size: () => [0.9, 0.7],
+    build(k, { h = 0.85, lean = 0.05 }) {
+      const { mb, C } = k;
+      mb.paint(MAT.STONE, C.darkStone).box(0, 0.03, 0, 0.86, 0.26, 0.66).box(0, 0.21, -0.03, 0.62, 0.14, 0.44);
+      mb.paint(MAT.STONE, tint(C.stone, 0.92)).at(mul(translation(0, 0.24, -0.03), rotZ(lean), rotX(-lean * 0.5)), () => mb.surface(18, 12, (u, v) => {
+        const a = -u * Math.PI * 2, t = Math.min(1, v / 0.86), top = v > 0.86 ? Math.sqrt(Math.max(0, 1 - ((v - 0.86) / 0.14) ** 2)) : 1, sq = (c) => Math.sign(c) * Math.abs(c) ** 0.45;
+        return [sq(Math.cos(a)) * 0.215 * top * (1 - t * 0.06), v * h, sq(Math.sin(a)) * 0.130 * top];
+      }));
+      mb.paint(MAT.CERAMIC, [0.50, 0.47, 0.42]).at(translation(0.02, 0.16, 0.25), () => mb.lathe([[0.026, 0], [0.050, 0.030], [0.044, 0.032], [0, 0.012]], 12));      // a cup for sake
+      k.block(0, 0.5, 0, 0.75, 1.2, 0.5);
+    },
+  },
+  /** An open grave with its heap of wet earth. */
+  openGrave: {
+    group: 'Details', fixed: true, level: true, size: () => [3.4, 2.6],
+    build(k) {
+      const { mb, C, rand } = k, soil = [0.17, 0.12, 0.08];
+      mb.paint(MAT.CLOTH, [0.012, 0.010, 0.009]).box(-0.35, 0.03, 0, 0.92, 0.05, 1.86);
+      mb.paint(MAT.DIRT, soil);
+      for (const i of range(34)) { const t = i / 34 * 5.76, side = t < 1.94 ? [t - 0.97 - 0.35 + 0.0, -0.98] : t < 2.9 ? [0.17, t - 1.94 - 0.96] : t < 4.8 ? [0.62 - (t - 2.9) - 0.45, 0.98] : [-0.87, 0.96 - (t - 4.8) * 2]; mb.blob([side[0] * 0.98, 0.03, side[1]], 0.12 + rand() * 0.09, 0.06 + rand() * 0.05, 0.12 + rand() * 0.09, 0.5, i, 7); }
+      for (const i of range(16)) mb.paint(MAT.DIRT, tint(soil, 0.8 + rand() * 0.6)).blob([1.05 + (rand() - 0.5) * 0.7, 0.105 + i * 0.0137, (rand() - 0.5) * 1.5], 0.34, 0.24, 0.36, 0.5, i, 9);
+      mb.paint(MAT.WOOD, C.wood);
+      k.block(1.05, 0.2, 0, 1.0, 0.7, 1.8);
+      k.block(-0.35, 0.2, 0, 0.8, 0.8, 1.7);
+    },
+  },
+  /** One-room hut with its whole front open: three walls, a straw bed, a nail and not much else. */
+  hut: {
+    group: 'Buildings', level: true, fixed: true, size: () => [5.2, 4.6],
+    build(k) {
+      const { mb, C } = k, w = 4.2, d = 3.4, h = 2.35;
+      mb.paint(MAT.PLANKS, tint(C.wood, 0.95));
+      k.solid(0, 0.10, 0, w, 0.24, d);
+      mb.paint(MAT.PLANKS, tint(C.wood, 0.78));
+      k.solid(0, 0.2 + h / 2, -d / 2, w, h, 0.12);
+      for (const s of [-1, 1]) k.solid(s * w / 2, 0.2 + h / 2, 0, 0.12, h, d);
+      mb.paint(MAT.WOOD, C.wood);
+      for (const s of [-1, 1]) for (const z of [-1, 1]) mb.box(s * w / 2, 0.2 + h / 2, z * d / 2, 0.2, h + 0.06, 0.2);
+      bar(mb, [-w / 2, h + 0.12, d / 2], [w / 2, h + 0.12, d / 2], 0.18, 0.2);
+      bar(mb, [-w / 2 + 0.08, 1.70, -d / 2 + 0.10], [w / 2 - 0.08, 1.70, -d / 2 + 0.10], 0.07, 0.09);         // the rail with the nail in it
+      // Straw bed, folded blanket, low table with a bowl, a lamp, a chest for the little he owns.
+      for (const i of range(9)) mb.paint(MAT.THATCH, tint(STRAW, 0.8 + k.rand() * 0.4)).blob([-1.15 + (i % 3) * 0.28, 0.27, -0.95 + i * 0.22], 0.32, 0.09, 0.30, 0.3, i, 8);
+      mb.paint(MAT.CLOTH, [0.22, 0.24, 0.33]).blob([-0.9, 0.36, -1.1], 0.32, 0.09, 0.22, 0.1, 2, 12);
+      mb.paint(MAT.WOOD, tint(C.wood, 1.2)).box(1.2, 0.44, -0.8, 0.8, 0.05, 0.5).box(0.9, 0.33, -0.8, 0.06, 0.2, 0.42).box(1.5, 0.33, -0.8, 0.06, 0.2, 0.42);
+      mb.paint(MAT.CERAMIC, [0.55, 0.42, 0.34]).at(translation(1.02, 0.465, -0.72), () => mb.lathe([[0.04, 0], [0.09, 0.06], [0.08, 0.062], [0, 0.02]], 12));
+      mb.paint(MAT.WOOD, [0.24, 0.16, 0.11]).box(1.45, 0.40, -1.35, 0.62, 0.36, 0.36);
+      mb.paint(MAT.METAL, BRASS).box(1.45, 0.46, -1.165, 0.10, 0.10, 0.02);
+      mb.paint(MAT.PAPER, C.paper).at(translation(1.42, 0.465, -0.86), () => mb.lathe([[0.075, 0], [0.095, 0.10], [0.075, 0.23]], 10));
+      k.light([1.30, 0.95, -0.55], 5.2, tint(LAMP, 0.55), 0.14);
+      gableRoof(k, h + 0.24, 0, w / 2 + 0.52, d / 2 + 0.6, 1.5, { mat: MAT.THATCH, color: C.thatch, flare: 0.1, thick: 0.30 });
+    },
+  },
+  /** Plank walkway climbing along x, from the ground to `rise` above it. */
+  ramp: {
+    group: 'Structures', open: true, fixed: true, size: (o) => [o.length ?? 6, 1.4],
+    build(k, { length = 6, rise = 3 }) {
+      const { mb, C } = k, n = Math.ceil(rise / 0.24), at = (t) => [(t - 0.5) * length, rise * t];
+      mb.paint(MAT.PLANKS, tint(C.wood, 1.25)); bar(mb, [...at(0), 0], [...at(1), 0], 1.2, 0.07);
+      mb.paint(MAT.WOOD, tint(C.wood, 0.85));
+      for (const i of range(Math.round(length / 0.55))) { const [x, y] = at((i + 0.5) / Math.round(length / 0.55)); bar(mb, [x, y + 0.055, -0.56], [x, y + 0.055, 0.56], 0.06, 0.05); }
+      for (const t of [0.42, 0.72, 0.97]) for (const s of [-1, 1]) { const [x, y] = at(t); mb.beam([x, -0.3, s * 0.66], [x, y - 0.02, s * 0.50], 0.075, 0.065, 7); }
+      for (const i of range(n)) { const [x, y] = at((i + 0.5) / n); k.block(x, y - 0.12, 0, length / n + 0.02, 0.24, 1.2); }
+    },
+  },
+  /** Stone stairs going down along +x into the water, from a landing at bank height. */
+  riverSteps: {
+    group: 'Structures', open: true, fixed: true, water: true, absolute: true, size: () => [4.4, 5],
+    build(k) {
+      const { mb, C } = k;
+      for (const i of range(6)) { mb.paint(MAT.MASONRY, tint(C.stone, 0.95 - i * 0.05)); k.solid(-1.7 + i * 0.72, -0.62 - i * 0.16, 0, 0.74 + (i ? 0 : 0.6), 1.5, 4.4 - i * 0.03); }
+      mb.paint(MAT.STONE, C.darkStone);
+      for (const s of [-1, 1]) k.solid(-1.9, 0.25, s * 2.35, 1.1, 1.1, 0.34);
+    },
+  },
+  /** Low wall of dressed stone, good for sitting on. */
+  quay: {
+    group: 'Structures', fixed: true, size: (o) => [0.8, o.length ?? 5],
+    build(k, { length = 5 }) {
+      const { mb, C } = k;
+      mb.paint(MAT.MASONRY, C.stone); k.solid(0, 0.12, 0, 0.56, 0.74, length);
+      mb.paint(MAT.STONE, tint(C.stone, 1.08)).box(0, 0.53, 0, 0.72, 0.09, length + 0.12);
+    },
+  },
+  /** Stand for a crier, with the Regent's banner behind it. */
+  stand: {
+    group: 'Structures', fixed: true, size: () => [3.4, 2.4],
+    build(k) {
+      const { mb, C } = k;
+      mb.paint(MAT.PLANKS, tint(C.wood, 1.1)); k.solid(0, 0.32, 0, 2.6, 0.64, 1.6);
+      mb.paint(MAT.PLANKS, tint(C.wood, 0.9)); k.solid(0, 0.12, 0.98, 1.1, 0.34, 0.34);
+      mb.paint(MAT.WOOD, C.wood);
+      for (const s of [-1, 1]) { mb.beam([s * 1.45, -0.2, -0.75], [s * 1.45, 3.5, -0.75], 0.07, 0.055, 8); k.post(s * 1.45, -0.75, 0.1, -1, 3.4); }
+      mb.beam([-1.6, 3.35, -0.75], [1.6, 3.35, -0.75], 0.05, 0.05, 8);
+      mb.paint(MAT.CLOTH, [0.78, 0.76, 0.72]).box(0, 2.35, -0.75, 2.2, 1.9, 0.03);
+      mb.paint(MAT.CLOTH, [0.05, 0.05, 0.06]).box(0, 2.36, -0.725, 0.16, 1.2, 0.02).box(0, 2.80, -0.725, 0.9, 0.15, 0.02).box(0, 2.02, -0.725, 1.2, 0.15, 0.02);
+    },
+  },
+  /** A room of white paper: three walls of lit screens round a floor of straw mats. */
+  paperRoom: {
+    group: 'Buildings', fixed: true, level: true, size: () => [10, 9],
+    build(k) {
+      const { mb, C } = k, w = 9, d = 8, h = 2.7, white = [0.92, 0.80, 0.62], frame = [0.10, 0.075, 0.06];
+      mb.paint(MAT.WOOD, frame); k.solid(0, 0.02, 0, w, 0.2, d);
+      for (const i of range(4)) for (const j of range(3)) {
+        const x = -w / 2 + (i + 0.5) * (w / 4), z = -d / 2 + (j + 0.5) * (d / 3);
+        mb.paint(MAT.THATCH, tint([0.60, 0.55, 0.36], 0.9 + ((i + j) % 2) * 0.16)).box(x, 0.13, z, w / 4 - 0.07, 0.05, d / 3 - 0.07);
+      }
+      const screen = (n, at) => { for (const i of range(n)) at((i + 0.5) / n, i); };
+      const wall = (len, m) => mb.at(m, () => {
+        const n = Math.round(len / 1.12), pw = len / n;
+        screen(n, (t) => {
+          const x = (t - 0.5) * len;
+          mb.paint(MAT.PAPER, white).box(x, 0.12 + h / 2, 0, pw - 0.07, h - 0.3, 0.03);
+          mb.paint(MAT.WOOD, frame).box(x - pw / 2, 0.12 + h / 2, 0.02, 0.07, h, 0.08);
+          for (const s of [0.33, 0.67]) mb.box(x - pw / 2 + pw * s, 0.12 + h / 2, 0.03, 0.022, h - 0.2, 0.03);
+          for (const y of range(5)) mb.box(x, 0.55 + y * 0.46, 0.034, pw, 0.022, 0.03);
+        });
+        mb.paint(MAT.WOOD, frame).box(len / 2, 0.12 + h / 2, 0.02, 0.07, h, 0.08).box(0, 0.20, 0.01, len, 0.16, 0.12).box(0, h + 0.10, 0.01, len, 0.16, 0.12);
+      });
+      wall(w, translation(0, 0, -d / 2)); wall(d, mul(translation(-w / 2, 0, 0), rotY(Math.PI / 2))); wall(d, mul(translation(w / 2, 0, 0), rotY(-Math.PI / 2)));
+      mb.paint(MAT.PLANKS, tint(frame, 1.4)).box(0, h + 0.24, 0, w + 0.2, 0.10, d + 0.2);
+      // One candle stand, one low table.
+      mb.paint(MAT.LACQUER, [0.05, 0.04, 0.04]).beam([-1.7, 0.15, -1.3], [-1.7, 0.95, -1.3], 0.018, 0.014, 7).box(-1.7, 0.17, -1.3, 0.26, 0.03, 0.26);
+      mb.paint(MAT.PAPER, C.paper).at(translation(-1.7, 0.88, -1.3), () => mb.lathe([[0.10, 0], [0.13, 0.14], [0.10, 0.30]], 10));
+      mb.paint(MAT.LACQUER, [0.07, 0.03, 0.03]).box(0.95, 0.36, -0.55, 0.7, 0.04, 0.4).box(0.65, 0.25, -0.55, 0.04, 0.2, 0.36).box(1.25, 0.25, -0.55, 0.04, 0.2, 0.36);
+      k.light([-1.5, 1.25, -0.9], 9, tint(LAMP, 0.62), 0.10);
+      k.light([2.4, 1.9, -2.6], 8, [0.55, 0.50, 0.44], 0.02);
+      k.light([-2.8, 1.9, 1.6], 8, [0.42, 0.42, 0.46], 0.02);
     },
   },
 

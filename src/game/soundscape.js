@@ -45,9 +45,9 @@ const CUES = {
     s.play(`step-${on}`, pos, { gain: 0.5 + force * 0.4, rate: 0.88 });
     s.disturb(0.2);
   },
-  swing(s, { pos, side = 1, heavy }) {
+  swing(s, { pos, side = 1, heavy, dull }) {
     s.play('swing', pos, { gain: heavy ? 0.75 : 0.55, rate: (heavy ? 0.80 : 1) * (side > 0 ? 1.06 : 0.94) });
-    s.play('blade', pos, { gain: 0.20, delay: 0.03 });
+    if (!dull) s.play('blade', pos, { gain: 0.20, delay: 0.03 });
     s.disturb(0.25);
   },
   draw(s, { pos }) {
@@ -118,6 +118,25 @@ const CUES = {
   gate(s, { pos }) { s.play('creak', pos, { gain: 0.35, rate: 0.8 }); },
   page(s) { s.engine.play('page', { gain: 0.35, bus: 'ui', echo: 0 }); },
   place(s) { s.engine.play('knock-wood', { gain: 0.35, bus: 'ui', echo: 0 }); },
+  // ---------------------------------------------------------------- the story
+  /** Suzu's bell. Nothing else in the game may ever sound like it. */
+  bell(s, { pos, soft = 1 }) { for (const [delay, gain] of [[0, 0.75], [0.13, 0.5], [0.29, 0.62], [0.47, 0.3]]) s.play('chime', pos, { gain: gain * soft, rate: 2.15, delay, range: 60, vary: 0.02, echo: 1 }); },
+  dig(s, { pos }) { s.play('step-dirt', pos, { gain: 0.9, rate: 0.62 }); s.play('knock-stone', pos, { gain: 0.14, rate: 0.8, delay: 0.05 }); },
+  toss(s, { pos }) { s.play('step-dirt', pos, { gain: 0.6, rate: 0.8 }); s.play('cloth', pos, { gain: 0.3 }); },
+  pour(s, { pos }) { for (let i = 0; i < 4; i++) s.play('splash-small', pos, { gain: 0.26, rate: 1.5 + i * 0.1, delay: i * 0.16 }); },
+  coins(s, { pos }) { for (const d of [0, 0.12, 0.2, 0.36]) s.play('hit-metal', pos, { gain: 0.16, rate: 1.9, delay: d }); },
+  gong(s, { pos }) { s.play('gong', pos, { gain: 0.5, rate: 0.8, range: 60 }); },
+  /** Wooden tags knocking together. */
+  wood(s, { pos }) { for (const d of [0, 0.09, 0.2]) s.play('knock-wood', pos, { gain: 0.5, rate: 1.9, delay: d, range: 40 }); },
+  mud(s, { pos }) { s.play('step-water', pos, { gain: 0.8, rate: 0.7 }); s.play('knock-wood', pos, { gain: 0.4, rate: 1.7 }); },
+  wash(s, { pos }) { s.play('splash-small', pos, { gain: 0.4, rate: 0.9 }); },
+  /** The sword comes out for the first time in ten years. */
+  longdraw(s, { pos }) { s.play('knock-wood', pos, { gain: 0.35, rate: 1.7 }); s.play('blade', pos, { gain: 0.75, rate: 0.62, delay: 0.55, range: 60, vary: 0 }); },
+  thump(s, { pos }) { s.play('hit-wood', pos, { gain: 0.55, rate: 0.8 }); s.play('land', pos, { gain: 0.5, rate: 1.2 }); },
+  slice(s, { pos }) { s.play('cut', pos, { gain: 0.8, rate: 0.8 }); s.play('cloth', pos, { gain: 0.5, rate: 0.7 }); },
+  strap(s, { pos }) { s.play('cut', pos, { gain: 0.9, rate: 0.65 }); s.play('hit-metal', pos, { gain: 0.8, rate: 0.6, delay: 0.25, range: 40 }); },
+  roar(s, { pos }) { s.play('gong', pos, { gain: 0.45, rate: 0.42, range: 50 }); s.play('land', pos, { gain: 0.8, rate: 0.6 }); },
+  crash(s, { pos }) { s.play('break-wood', pos, { gain: 0.6, rate: 0.8 }); s.play('hit-metal', pos, { gain: 0.6, rate: 0.7 }); s.play('land', pos, { gain: 0.9, rate: 0.6 }); },
 };
 
 /** Listens to the game and decides what should be heard, from where and how clearly. */
@@ -129,6 +148,8 @@ export class Soundscape {
     this.river = engine.loop('river');
     this.pond = engine.loop('pond');
     this.scrapes = { wood: engine.loop('scrape-wood', 'action'), stone: engine.loop('scrape-stone', 'action') };
+    this.tune = engine.loop('music');
+    this.playing = false;                     // music, when a story scene asks for it
     this.fires = [];
     this.unrest = 0;                          // animals hush after noise, then slowly start again
     this.shelter = 0;
@@ -231,6 +252,7 @@ export class Soundscape {
     this.beds.crickets.set(mood.crickets * dry * calm * (world.terrain.onFloor(me[0], me[2]) ? 0.5 : 1), { ease: calm < 0.5 ? 0.12 : 1.2 });
     this.beds.birds.set(mood.birds * dry * lerp(0.3, 1, calm) * open, { ease: 1 });
     this.beds.drone.set(mood.drone, { ease: 1.5 });
+    this.tune.set(this.playing ? 0.42 : 0, { ease: this.playing ? 1.2 : 0.08 });
     const canopy = this.trees.reduce((m, c) => Math.max(m, smoothstep(c.r + 5, c.r * 0.5, Math.hypot(c.x - me[0], c.z - me[2]))), 0);
     this.leaves.set(canopy * gust * 0.5 * (world.def.look.snow ? 0.4 : 1), { rate: 1.9, ease: 0.3 });
 

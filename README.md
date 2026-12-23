@@ -5,10 +5,14 @@ A 3D browser game drawn entirely with ASCII characters. No engine, no libraries,
     npm start     # http://localhost:5173
     npm test      # math, glyphs, culling, physics
 
+The game opens on **The Eighth Name**, a samurai story in ten episodes. Episode 1 is playable; the open maps are one button away.
+
 ## Controls
 
 | Key | Action |
 | --- | --- |
+| E | In the story: do what the prompt says. Space, Enter or a click hurries a line along |
+| Hold Enter | Skip a cutscene |
 | WASD / arrows | Move (screen-relative) |
 | Shift | Run |
 | Space | Jump |
@@ -23,7 +27,7 @@ A 3D browser game drawn entirely with ASCII characters. No engine, no libraries,
 | C | Switch between the high view and the view behind the hero |
 | F | Switch the picture style: ASCII or painted (also in the map menu) |
 | M | Choose a map, or generate a random one |
-| E | Edit the map: click to place, right-click to remove, Q to turn |
+| E | Outside the story, edit the map: click to place, right-click to remove, Q to turn |
 | R | Start or stop the rain or snow |
 | N | Sound on or off (volume is in the map menu) |
 | V | Show the 3D image underneath the ASCII |
@@ -89,7 +93,7 @@ Maps saved in the editor stay in that browser. "Copy data" gives JSON to paste i
 
 ## Sound
 
-All sounds are real recordings under CC0; `sounds/CREDITS.md` lists every source and author.
+All sounds are real recordings under CC0, except the fight music (`loop-music`), whose licence still has to be confirmed; `sounds/CREDITS.md` lists every source and author.
 
 The game announces what happens (`fx.cue('step', { pos })`) and `src/game/soundscape.js` decides what
 that sounds like: which recording, how loud, how deep, from which side. `CUES` in that file is the place
@@ -108,6 +112,18 @@ list it in `src/game/sounds.js`.
 - `src/game/cast/`: everyone else, one file each. `cast/index.js` lists them and explains what a figure is made of. To add someone, write a file and list it there.
 - `src/game/wardrobe.js`: clothes, hair and armour that several people wear, with colors passed in.
 - The story they belong to is in `docs/story/the-eighth-name.md`.
+
+## The story
+
+`#episode-1` is the title screen, and `#episode-1/boar` starts at a part (`graves`, `shed`, `chase`, `boats`, `square`, `three`, `boar`, `dawn`, `paper`). Progress is kept in the browser.
+
+- `src/game/story/episode1.js`: the episode, as nine short scripts. `setup` puts everyone in place; `run` yields what it waits for. The next episode is another file like it.
+- `director.js` runs the scripts, and handles skipping and starting a lost fight again. The rules for writing one are at its top.
+- `stage.js`: what a script can use: people, small things, camera shots, dialogue, light, fights.
+- `actor.js` walks people along routes. `combat.js` holds health and what enemies do; the numbers for difficulty are at its top.
+- `moves.js`: movements only scenes need. `screen.js`: words on screen.
+- Its places are in `src/maps/story/`, the townsfolk and hired men in `src/game/cast/townsfolk.js`.
+- `tests/episode.test.js` plays the whole episode without a browser, once watching and once skipping.
 
 ## Layout
 

@@ -23,7 +23,7 @@ const FACE = face({ skin: C.skin, hair: C.hair, scar: true, stubble: 0.45, tired
 const { chest: CHEST, folds, on: onRobe, collar } = robe();
 
 /** One wooden name tag, hanging from its hole. `i` picks the name burned into it. */
-function nameTag(mb, i) {
+export function nameTag(mb, i) {
   const long = 0.058, wood = shade(C.tag, 0.80 + ((i * 5) % 7) * 0.055);
   mb.paint(MAT.WOOD, wood).box(0, 0, 0, 0.0225, long, 0.0060);
   // Clipped top corners, a hole, and the name burned in: a few strokes, different on each.
@@ -158,6 +158,11 @@ const parts = {
   sayas(mb) {
     // Two scabbards on the left hip. The long one is empty while he holds the sword.
     scabbard(mb, SAYA.mouth, SAYA.end, 0.0185, 0.020);
+    parts.shortSaya(mb);
+  },
+  /** The long scabbard still on the blade, for a man who will not draw. Laid along the sword. */
+  cover(mb) { scabbard(mb, [0, -0.074, 0], [0, -1.045, 0.075], 0.0185, 0); },
+  shortSaya(mb) {
     const short = [0.138, 1.078, 0.176], tip = [0.232, 0.960, -0.330], dir = normalize(sub(short, tip));
     scabbard(mb, short, tip, 0.0160, 0.008);
     const x = normalize([dir[2], 0, -dir[0]]), z = [x[1] * dir[2] - x[2] * dir[1], x[2] * dir[0] - x[0] * dir[2], x[0] * dir[1] - x[1] * dir[0]];
@@ -298,6 +303,23 @@ const parts = {
   },
   foot(mb, s) { sandalFoot(mb, { sock: C.tabi, straw: C.straw, cord: C.cord }, s); },
 
+  /** Straw rain cape over the shoulders. It hides the crest, which is why he wears it. */
+  cape(mb) {
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 46; i++) {
+      const a = lerp(1.02, PI * 2 - 1.02, (i + (j % 2) * 0.5) / 46), y = 1.470 - j * 0.105, q = 0.150 + j * 0.052, len = 0.20 + 0.05 * noise2(i * 1.7, j * 3), out = 0.055 + 0.03 * noise2(i, j + 5);
+      const at = (r, dy) => [Math.sin(a) * r * 1.22, y + dy, Math.cos(a) * r - 0.020];
+      tube(mb.paint(MAT.STRAW, shade(C.straw, 0.55 + 0.5 * noise2(i * 2.3, j * 7))), [at(q, 0.02), at(q + out * 0.7, -len * 0.5), at(q + out, -len)], (t) => 0.017 * (1 - t * 0.55), { sides: 5, segs: 5, flat: 0.55 });
+    }
+    tube(mb.paint(MAT.CLOTH, C.cord), Array.from({ length: 21 }, (_, i) => { const a = lerp(0.55, PI * 2 - 0.55, i / 20); return [Math.sin(a) * 0.180, 1.478, Math.cos(a) * 0.150 - 0.015]; }), [0.013, 0.013], { sides: 7 });
+  },
+  /** Gravedigger's spade, held near the top of its shaft. */
+  spade(mb) {
+    mb.paint(MAT.WOOD, [0.46, 0.33, 0.20]).beam([0, 0.42, 0], [0, -0.72, 0], 0.017, 0.020, 9).beam([-0.075, 0.42, 0], [0.075, 0.42, 0], 0.016, 0.016, 8);
+    mb.paint(MAT.WOOD, [0.36, 0.25, 0.15]).surface(12, 8, (u, v) => { const w = lerp(0.075, 0.098, Math.min(1, v * 3)) * (v > 0.8 ? 1 - (v - 0.8) * 1.3 : 1); return [(u * 2 - 1) * w, lerp(-0.68, -0.98, v), 0.014 - 0.018 * (u * 2 - 1) ** 2]; });
+    mb.surface(12, 8, (u, v) => { const w = lerp(0.075, 0.098, Math.min(1, v * 3)) * (v > 0.8 ? 1 - (v - 0.8) * 1.3 : 1); return [(u * 2 - 1) * w, lerp(-0.68, -0.98, v), -0.004 - 0.018 * (u * 2 - 1) ** 2]; }, true);
+    mb.paint(MAT.METAL, C.iron).box(0, -0.955, 0.002, 0.150, 0.055, 0.026);
+  },
+
   hilt(mb) {
     grip(mb, -0.056, 0.190, { cord: C.trim, gold: C.gold, r: 0.0140 });
     guard(mb, -0.066, { iron: C.iron, gold: C.gold });
@@ -315,6 +337,7 @@ export const TOMA = {
   id: 'toma', name: 'Akiyama Toma', role: 'The hero, 29',
   about: 'One of the eight who held the bridge, and the one who cut it down. He carries the name tags of the seven friends who fell.',
   parts, weapon: { kind: 'sword' },
+  gear: [{ mesh: 'cape', on: 'torso' }], hide: ['cape'],          // worn while he passes for a gravedigger
   dangles: { tags: [[-0.135, 0.985, 0.150], -0.755, 0.09], gourd: [[-0.160, 1.000, -0.125], -2.25, 0.10] },
   cloth: [
     // Coat tails: a dark hem, a dark edge where the front overlaps, and shade between the folds.

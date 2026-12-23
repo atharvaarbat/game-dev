@@ -1,6 +1,8 @@
 import { THEMES, randomId } from '../maps/generate.js';
 import { LIBRARY, deleteMap, savedMaps } from '../maps/index.js';
 
+const STORY = { id: 'episode-1', name: 'The Eighth Name', blurb: 'The story. Episode 1: The Man Who Buries Names.' };
+
 /** The map picker: hand-made maps, saved maps, and new random ones. */
 export class MapMenu {
   constructor(dialog, { open, onToggle }) {
@@ -20,7 +22,7 @@ export class MapMenu {
   toggle(current) {
     if (this.dialog.open) return this.dialog.close();
     const list = this.dialog.querySelector('ul');
-    list.replaceChildren(...[...LIBRARY, ...savedMaps()].map((m) => {
+    list.replaceChildren(...[STORY, ...LIBRARY, ...savedMaps()].map((m) => {
       const li = document.createElement('li'), b = document.createElement('button'), name = document.createElement('b'), about = document.createElement('span');
       name.textContent = m.name;
       about.textContent = m.id === current ? 'You are here.' : m.blurb;

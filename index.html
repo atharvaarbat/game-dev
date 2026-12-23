@@ -42,6 +42,51 @@
   #maps .close { position: absolute; right: 22px; top: 16px; }
   @media (prefers-reduced-motion: reduce) { #veil { transition: none; } }
   [hidden] { display: none !important; }
+
+  /* The story: bars, words and marks over the picture. */
+  .telling #hint { display: none; }
+  #story { position: fixed; inset: 0; pointer-events: none; font-size: 16px; }
+  #story::before, #story::after { content: ""; position: absolute; left: 0; right: 0; height: 9vh; background: #030406; transform: scaleY(0); transition: transform .5s ease; }
+  #story::before { top: 0; transform-origin: top; }
+  #story::after { bottom: 0; transform-origin: bottom; }
+  #story.film::before, #story.film::after { transform: none; }
+  #story-black { position: absolute; inset: 0; background: #030406; opacity: 0; transition: opacity .5s ease; }
+  #story-black.on { opacity: 1; }
+  #story-pain { position: absolute; inset: 0; box-shadow: inset 0 0 22vh #a01c10; opacity: 0; }
+  #story-pain.on { animation: pain .7s ease-out; }
+  @keyframes pain { 0% { opacity: .75; } 100% { opacity: 0; } }
+  #story-line { position: absolute; left: 50%; bottom: 11vh; width: max-content; max-width: min(62ch, 88vw); transform: translateX(-50%); margin: 0; padding: 10px 16px; background: #030406d9; color: #ecdcc4; font-size: clamp(15px, 1.25vw, 20px); line-height: 1.5; text-wrap: balance; }
+  #story-line b { display: block; color: #f0a552; font-size: .82em; }
+  #story-line.told { color: #b9b5c6; font-style: italic; }
+  #story-line.told b { display: none; }
+  #story-card { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; color: #ecdcc4; text-shadow: 0 0 18px #030406, 0 0 5px #030406; }
+  #story-card h1 { order: 2; margin: 6px 0 0; font-size: clamp(26px, 4.2vw, 58px); font-weight: 700; line-height: 1.15; text-wrap: balance; }
+  #story-card p { margin: 0; color: #f0a552; }
+  #story-card small { order: 3; margin-top: 18px; font-size: 1em; color: #b9b5c6; }
+  #story-prompt { position: absolute; left: 50%; bottom: 20vh; transform: translateX(-50%); margin: 0; padding: 6px 12px; background: #030406d9; color: #ecdcc4; white-space: nowrap; }
+  #story kbd { font: inherit; font-weight: 700; color: #f0a552; }
+  #story-goal { position: absolute; left: 50%; top: 22px; transform: translateX(-50%); width: max-content; max-width: 88vw; margin: 0; padding: 6px 12px; background: #030406b0; color: #ecdcc4; text-align: center; }
+  #story-mark { position: absolute; width: 12px; height: 12px; margin: -6px; border: 2px solid #f0a552; background: #030406; transform: rotate(45deg); }
+  #story-vitals { position: absolute; left: 24px; bottom: 24px; display: flex; gap: 5px; }
+  #story-vitals i { width: 9px; height: 26px; background: #d8452e; transform: skewX(-12deg); }
+  #story-vitals i.gone, #story-foe i.gone { background: #2a2b37; }
+  #story-foe { position: absolute; right: 24px; bottom: 24px; text-align: right; color: #ecdcc4; text-shadow: 0 0 6px #030406; }
+  #story-foe b { display: block; }
+  #story-foe div { display: flex; gap: 5px; justify-content: end; margin: 5px 0 3px; }
+  #story-foe i { width: 54px; height: 7px; background: #f0a552; }
+  #story-foe span { color: #b9b5c6; font-size: 14px; }
+  #story-skip { position: absolute; right: 24px; bottom: 2.6vh; margin: 0; padding: 2px 8px; color: #b9b5c6; font-size: 14px; background: linear-gradient(90deg, #4a3520 calc(var(--held, 0) * 100%), transparent 0); }
+  #opening { position: fixed; inset: 0; display: grid; align-content: center; gap: 28px; padding: 0 9vw; background: linear-gradient(90deg, #030406e6, #03040699 48%, transparent 78%); font-size: 16px; }
+  #opening h1 { margin: 0; font-size: clamp(38px, 6.4vw, 92px); line-height: 1; color: #ecdcc4; }
+  #opening p { margin: 10px 0 0; color: #b9b5c6; }
+  #opening div { display: grid; gap: 10px; width: min(400px, 82vw); }
+  #opening button { padding: 12px 16px; text-align: left; background: #0b0d14e6; }
+  #opening button:hover { background: #22253a; }
+  #opening button span { display: block; color: #a5a2b4; font-size: 14px; }
+  #opening output { display: none; }
+  #opening.loading div { display: none; }
+  #opening.loading output { display: block; width: min(400px, 82vw); padding-top: 10px; color: #b9b5c6; border-top: 2px solid; border-image: linear-gradient(90deg, #f0a552 calc(var(--done, 0) * 100%), #2a2b37 0) 1; }
+  @media (prefers-reduced-motion: reduce) { #story::before, #story::after { transition: none; } #story-pain.on { animation: none; } }
 </style>
 </head>
 <body>
@@ -50,6 +95,23 @@
 <br><b>Click</b>/<b>J</b> cut  <b>K</b> hold: heavy cut  <b>T</b> thrust  <b>G</b> kick  <b>Right button</b>/<b>L</b> guard  <b>Q</b> dodge  <b>X</b> draw or sheathe
 <br><b>1</b> bow  <b>2</b> sit  <b>3</b> pray  <b>4</b> lie down  <b>5</b> drink  <b>6</b> name tags  <b>7</b> pick up  <b>8</b> talk  <b>9</b> hat</p>
 <h1 id="title" aria-live="polite"></h1>
+<section id="story" aria-label="Story">
+  <div id="story-black"></div>
+  <div id="story-pain"></div>
+  <div id="story-card" hidden><h1></h1><p></p><small></small></div>
+  <p id="story-line" aria-live="polite" hidden><b></b><span></span></p>
+  <p id="story-prompt" hidden><kbd>E</kbd> <span></span></p>
+  <p id="story-goal" aria-live="polite" hidden></p>
+  <div id="story-mark" hidden></div>
+  <div id="story-vitals" role="img" hidden></div>
+  <div id="story-foe" hidden><b></b><div></div><span></span></div>
+  <p id="story-skip" hidden>Hold <kbd>Enter</kbd> to skip</p>
+</section>
+<section id="opening" aria-labelledby="opening-title" hidden>
+  <header><h1 id="opening-title">The Eighth Name</h1><p></p></header>
+  <div></div>
+  <output>Lighting the lanterns</output>
+</section>
 <aside id="editor" aria-label="Map editor" hidden>
   <h2>Map editor</h2>
   <select aria-label="Object to place"></select>
