@@ -1,19 +1,77 @@
 import { MAT } from './materials.js';
 import { BEAMS } from './beams.js';
 import { CUBE, FACES, FACE_SCALE, SHADOW_SLOTS } from './light-shadows.js';
-import { FAST_NOISE, HALO, HAZE, HEAD, MATERIAL_DEFINES, MAX_LIGHTS, MAX_RIPPLES } from './shaders.js';
+import { FAST_NOISE, HALO, HAZE, HEAD, MATERIAL_DEFINES, MAX_LIGHTS } from './shaders.js';
 import { SKYLIGHT, SURFACES } from './surfaces.js';
+
+/**
+ * Shadows of the sun or moon, from three maps: one sharp enough for fingers around the hero, one for the street,
+ * and a coarse one for the country beyond. Edges soften with the distance between a thing and its shadow: crisp
+ * where a post meets the ground, broad under an eave.
+ */
+export const SUNSHADE = `
+uniform mat4 uShadowMat, uMidMat, uFarMat;
+uniform sampler2DShadow uShadow, uMidShadow, uFarShadow;
+uniform sampler2D uShadowDepth;           // the sharp map again, as plain distances
+uniform vec4 uShadowSpan;                 // metres across each map, depth of the sharp one in metres
+const vec2 DISC[12] = vec2[12](vec2(-0.326, -0.406), vec2(-0.840, -0.074), vec2(-0.696, 0.457), vec2(-0.203, 0.621), vec2(0.962, -0.195), vec2(0.473, -0.480),
+  vec2(0.519, 0.767), vec2(0.185, -0.893), vec2(0.507, 0.064), vec2(0.896, 0.412), vec2(-0.322, -0.933), vec2(-0.792, -0.598));
+float moonShadow(vec3 at, vec3 n) {
+  vec3 a = (uShadowMat * vec4(at + n * 0.022, 1.0)).xyz * 0.5 + 0.5, b = (uMidMat * vec4(at + n * 0.075, 1.0)).xyz * 0.5 + 0.5;
+  vec2 ma = abs(a.xy - 0.5), mb = abs(b.xy - 0.5);
+  float ea = smoothstep(0.42, 0.485, max(ma.x, ma.y)), eb = smoothstep(0.44, 0.49, max(mb.x, mb.y)), sum = 0.0, mid = 0.0, far = 1.0;
+  float spin = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2832;
+  mat2 turn = mat2(cos(spin), sin(spin), -sin(spin), cos(spin));
+  float t = 1.0 / float(textureSize(uShadow, 0).x);
+#ifdef ONLY_LEAVES
+  // A leaf is too small to show how sharp a shadow on it is.
+  if (ea < 1.0) for (int i = 0; i < 2; i++) sum += texture(uShadow, vec3(a.xy + turn * DISC[i * 4] * 1.8 * t, a.z - 0.0008)) * 0.5;
+  if (ea > 0.0 && eb < 1.0) mid = texture(uMidShadow, vec3(b.xy + turn * DISC[3] * 1.2 * t, b.z - 0.0012));
+  if (ea > 0.0 && eb > 0.0) far = 0.85;
+  return mix(sum, mix(mid, far, eb), ea);
+#else
+  if (ea < 1.0) {
+    // How far off is whatever stands in the light? That sets how blurred its edge is here.
+    float gap = 0.0, found = 0.0;
+    for (int i = 0; i < 5; i++) {
+      float d = a.z - textureLod(uShadowDepth, a.xy + turn * DISC[i * 2] * (0.22 / uShadowSpan.x), 0.0).r;
+      if (d > 0.0006) { gap += d; found++; }
+    }
+    // Nothing in the way, or shade on every side: no edge near here, so nothing to soften.
+    float metres_ = gap / max(found, 1.0) * uShadowSpan.w;
+    if (found == 0.0) sum = 1.0;
+    else if (found < 5.0 || metres_ > 4.8) {
+      float soft = clamp(metres_ * 0.045, 0.010, 0.24) / uShadowSpan.x;
+      for (int i = 0; i < 7; i++) sum += texture(uShadow, vec3(a.xy + turn * DISC[i] * max(soft, 1.1 * t), a.z - 0.0005 - soft * 0.06));
+      sum /= 7.0;
+    }
+  }
+  if (ea > 0.0 && eb < 1.0) {
+    for (int i = 0; i < 5; i++) mid += texture(uMidShadow, vec3(b.xy + turn * DISC[i * 2] * 1.7 * t, b.z - 0.0009));
+    mid *= 0.2;
+  }
+  if (ea > 0.0 && eb > 0.0) {
+    vec3 f = (uFarMat * vec4(at + n * 0.22, 1.0)).xyz * 0.5 + 0.5;
+    if (all(greaterThan(f.xy, vec2(0.0))) && all(lessThan(f.xy, vec2(1.0)))) {
+      far = 0.0;
+      for (int i = 0; i < 3; i++) far += texture(uFarShadow, vec3(f.xy + turn * DISC[i * 3] * 1.4 * t, f.z - 0.0014)) / 3.0;
+    }
+  }
+  return mix(sum, mix(mid, far, eb), ea);
+#endif
+}
+`;
 
 /**
  * Lights every surface. Colors leave here linear and unlimited, so that a lamp can be fifty times as bright as
  * the wall beside it; finish.js develops them into a picture. The alpha channel says how much of a mirror
- * the pixel is, for the reflections that finish.js adds.
+ * the pixel is, for the reflections that finish.js adds. 'plants' is for scanned models (plants.js).
  *
  * `only` leaves out materials a pass never draws: 'leaves' is for twigs and grass, whose pictures have gaps;
  * 'bits' for petals, sparks and rain. The full list takes seconds to compile the first time, so once is enough.
  */
 const sceneShader = (only = '') => `${HEAD}
-${only && `#define ONLY_${only.toUpperCase()}`}
+${only && `#define ONLY_${only === 'plants' ? 'LEAVES\n#define ONLY_PLANTS' : only.toUpperCase()}`}
 ${MATERIAL_DEFINES}
 precision highp sampler2DArray;
 in vec3 vPos, vLocal, vNormal, vTurn, vColor;
@@ -22,10 +80,8 @@ flat in ivec2 vKind;
 #define vMat vKind.x
 uniform mat4 uModel;
 uniform vec3 uCam, uHero, uMoonDir;
-uniform mat4 uShadowMat, uFarMat;
-uniform sampler2DShadow uShadow, uFarShadow;
+${SUNSHADE}
 uniform float uTime, uRain, uWet, uFlash;
-uniform vec4 uRipples[${MAX_RIPPLES}];   // xz, age, strength
 uniform bool uFine;          // drawn on the small hero glyph grid
 uniform bool uWorn;          // rigid part of a figure, so patterns can stick to it
 uniform int uLightCount;
@@ -41,6 +97,7 @@ uniform vec3 uSunColor, uSky, uEarth;    // main light and ambient of this map
 uniform float uMist, uSnow, uLamps;       // uLamps: how much lamps matter against the daylight
 uniform float uView;                      // 0 = drone view, 1 = third person, where distance fades to haze
 uniform bool uPainted;
+uniform float uGlare;                     // 1 where bloom follows: lamps may be as bright as they really are
 
 ${FAST_NOISE}
 ${BEAMS}
@@ -82,13 +139,15 @@ vec2 rainRings(vec2 p) {
   return sum * uRain;
 }
 ${only ? `
-uniform sampler2DArray uLeaves;
+uniform sampler2DArray uLeaves, uPlants;
+#ifdef ONLY_PLANTS
+in vec4 vLit;
+#endif
 vec3 alb, glow;
-float rough = 0.6, metal = 0.0, pool = 0.0;` : SURFACES}
+float rough = 0.6, metal = 0.0, pool = 0.0, coat = 0.0, sheen = 0.0;` : SURFACES}
 
 const vec3 FACE_R[${FACES}] = vec3[${FACES}](${CUBE.map((c) => `vec3(${c.r})`)});
 const vec3 FACE_U[${FACES}] = vec3[${FACES}](${CUBE.map((c) => `vec3(${c.u})`)});
-const vec2 DISC[8] = vec2[8](vec2(-0.33, 0.0), vec2(0.62, 0.32), vec2(-0.10, 0.86), vec2(-0.82, 0.42), vec2(-0.62, -0.66), vec2(0.12, -0.55), vec2(0.72, -0.62), vec2(0.18, 0.28));
 
 /** How much of a lantern's light reaches this point, from its row of the shadow atlas. */
 float lampShadow(int slot, vec3 n) {
@@ -103,7 +162,7 @@ float lampShadow(int slot, vec3 n) {
   float sum = 0.0;
   // A paper lantern is a broad light: its shadows are soft, and softer further out.
   for (int i = 0; i < 4; i++) {
-    vec2 t = clamp(uv + DISC[i * 2 + 1] * (1.0 + 0.5 * m) * px, px, 1.0 - px);
+    vec2 t = clamp(uv + DISC[i * 3] * (1.0 + 0.5 * m) * px, px, 1.0 - px);
     sum += texture(uLampShadow, vec3((vec2(face, slot) + t) / cells, depth - 0.0008));
   }
   return sum * 0.25;
@@ -111,32 +170,44 @@ float lampShadow(int slot, vec3 n) {
 
 ${HAZE}
 ${HALO}
-/** Sun or moon: a sharp map around the hero, and a coarse one for the country beyond it. */
-float moonShadow(vec3 n) {
-  vec3 c = (uShadowMat * vec4(vPos + n * 0.07, 1.0)).xyz * 0.5 + 0.5, f = (uFarMat * vec4(vPos + n * 0.22, 1.0)).xyz * 0.5 + 0.5;
-  vec2 m = abs(c.xy - 0.5);
-  float edge = smoothstep(0.44, 0.49, max(m.x, m.y)), sum = 0.0, far = 1.0;
-  float a = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2832;
-  mat2 turn = mat2(cos(a), sin(a), -sin(a), cos(a));
-  float t = 1.0 / float(textureSize(uShadow, 0).x);
-  if (edge < 1.0) for (int i = 0; i < 6; i++) sum += texture(uShadow, vec3(c.xy + turn * DISC[i] * 1.8 * t, c.z - 0.0010)) / 6.0;
-  if (edge > 0.0 && all(greaterThan(f.xy, vec2(0.0))) && all(lessThan(f.xy, vec2(1.0)))) {
-    far = 0.0;
-    for (int i = 0; i < 4; i++) far += texture(uFarShadow, vec3(f.xy + turn * DISC[i * 2] * 1.4 * t, f.z - 0.0014)) * 0.25;
-  }
-  return mix(sum, far, edge);
-}
-
-/** Highlight of one light on a surface of the given roughness, in the same units as plain diffuse light. */
-float shine(vec3 n, vec3 l, vec3 view, float a2) {
+/**
+ * Highlight of one light: GGX microfacets with Smith shadowing between them and Fresnel's rise towards the edge.
+ * a: roughness squared. Falls in with light that is given without the factor pi. Already includes the angle of the light.
+ */
+vec3 shine(vec3 n, vec3 l, vec3 view, float a, vec3 f0) {
   vec3 half_ = normalize(l + view);
-  float nh = max(dot(n, half_), 0.0), lh = max(dot(l, half_), 0.0), d = nh * nh * (a2 - 1.0) + 1.00001;
-  return min(a2 / (d * d * max(0.1, lh * lh) * (sqrt(a2) * 4.0 + 2.0)), 60.0);
+  float nl = max(dot(n, l), 0.0), nv = max(dot(n, view), 1e-3), nh = max(dot(n, half_), 0.0), lh = max(dot(l, half_), 0.0), a2 = a * a;
+  if (nl <= 0.0) return vec3(0.0);
+  float d = nh * nh * (a2 - 1.0) + 1.0, seen = 0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2));
+  return (f0 + (1.0 - f0) * pow(1.0 - lh, 5.0)) * min(a2 / (d * d) * seen, 400.0) * nl;
+}
+/** How much of its surroundings a surface mirrors, over all the tilts of its facets (Karis' fit). */
+vec3 mirrored(vec3 f0, float rough, float nv) {
+  vec4 r = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+  float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+  return f0 * (-1.04 * a + r.z) + (1.04 * a + r.w);
 }
 
 void main() {
   vec3 n = normalize(vNormal), view = normalize(uCam - vPos);
-#ifdef ONLY_LEAVES
+#ifdef ONLY_PLANTS
+  vec3 burning = vec3(0.0);
+  vec4 leaf = texture(uPlants, vec3(vUv, float(vKind.y)));
+  vec2 grain = fwidth(vUv) * float(textureSize(uPlants, 0).x);
+  // Thin things shrink away in the distance unless their edges are given back a little at a time.
+  if (vMat != M_BARK && leaf.a * (1.0 + log2(max(max(grain.x, grain.y), 1.0)) * 0.30) < 0.48) discard;
+#elif defined(ONLY_LEAVES)
+  vec3 burning = vec3(0.0);
+  if (vMat == M_FIRE) {
+    // A flame: noise that rises and is pinched towards the top, white-hot at the root and red where it tears off.
+    float own = float(vKind.y) * 7.3, t = uTime * 1.9;
+    vec2 u = vec2(vUv.x - 0.5, vUv.y);
+    u.x += (vnoise(vec2(u.y * 2.6 - t * 1.3 + own, own)) - 0.5) * 0.42 * u.y + (vnoise(vec2(u.y * 7.0 - t * 2.6, own + 3.0)) - 0.5) * 0.16 * u.y;
+    float lick = vnoise(vec2(u.x * 5.0 + own, u.y * 2.8 - t * 1.6)) * 0.62 + vnoise(vec2(u.x * 11.0, u.y * 6.0 - t * 3.0 + own)) * 0.38;
+    float body = (1.0 - smoothstep(0.02, 0.30 * (1.0 - u.y * 0.72) + 0.05, abs(u.x))) * (1.0 - u.y * 0.92) * 1.25, heat = body - lick * (0.30 + 0.62 * u.y);
+    if (heat < 0.05) discard;
+    burning = mix(vec3(1.10, 0.17, 0.015), mix(vec3(1.9, 0.62, 0.09), vec3(2.3, 1.45, 0.50), smoothstep(0.30, 0.75, heat)), smoothstep(0.05, 0.34, heat));
+  }
   // Pictures of leaves shrink away in the distance unless their edges are given back a little at a time.
   vec4 leaf = texture(uLeaves, vec3(vUv, float(vKind.y)));
   vec2 grain = fwidth(vUv) * 512.0;
@@ -144,13 +215,18 @@ void main() {
   // Seen from the side a card is a paper-thin line, which no twig is: let it go before that shows.
   vec3 side_ = cross(dFdx(vPos), dFdy(vPos));
   float thin_ = vMat == M_GRASS ? 1.0 : smoothstep(0.02, 0.22, abs(dot(side_, view)) / max(length(side_), 1e-9));
-  if (leaf.a * (1.0 + away_ * (vKind.y == 2 ? 0.08 : 0.18)) * thin_ < (vKind.y == 2 && vMat == M_FOLIAGE ? 0.56 : 0.42)) discard;
+  if (vMat != M_FIRE && leaf.a * (1.0 + away_ * (vKind.y == 2 ? 0.08 : 0.18)) * thin_ < (vKind.y == 2 && vMat == M_FOLIAGE ? 0.56 : 0.42)) discard;
 #endif
   if (dot(n, view) < 0.0 && vMat != M_GRASS && vMat != M_FOLIAGE) n = -n;
   vec3 base = n;                            // snow and moss go by the true slope, not by the bumps
   float open_ = smoothstep(-0.2, 0.7, n.y);  // how much rain a face catches
   bool lawn = vMat == M_GRASS;
-#ifdef ONLY_LEAVES
+#ifdef ONLY_PLANTS
+  // Scans are true to color, and true leaves are darker than people expect.
+  alb = vColor * leaf.rgb * 1.5;
+  glow = vec3(0.0);
+  rough = vMat == M_BARK ? 0.9 : lawn ? 0.85 : 0.55;      // a sheen on a blade does not show, and costs as much as on a wall
+#elif defined(ONLY_LEAVES)
   alb = vColor * mix(vec3(1.0), leaf.rgb * 4.0, 0.9) * (vMat == M_GRASS ? 0.62 : 0.80);
   // A twig is not flat: round its shading from side to side, so each one stands off from the next.
   if (vMat == M_FOLIAGE) {
@@ -159,7 +235,7 @@ void main() {
   }
   // Needles hang in layers: dark near the stem, light only at the tips.
   if (vKind.y == 2 && vMat == M_FOLIAGE) alb *= pow(leaf.rgb * 4.0, vec3(0.9)) * mix(0.35, 1.25, smoothstep(0.1, 0.95, vUv.y)) * mix(1.0, 0.55, abs(vUv.x - 0.5) * 2.0 * (1.0 - vUv.y));
-  glow = vec3(0.0);
+  glow = burning;
   rough = 0.5;
 #elif defined(ONLY_BITS)
   glow = vec3(0.0);
@@ -177,11 +253,11 @@ void main() {
   float along = dot(q.xz, vec2(-facing_.y, facing_.x));
   // From high up the painted style has pixels about as big as a tile, so single tiles must not differ much.
   float vary = uPainted ? mix(0.25, 1.0, uView) : 1.0;
-  if (vMat == M_WATER) n = water(view);
-  else {
+  {
     dress(t, facing_, along, vKind.y, vary);
     // A round lantern is brightest where the flame is nearest behind the paper.
     if (vMat == M_PAPER && vKind.y > 0) glow *= mix(vec3(0.42, 0.30, 0.20), vec3(1.15), pow(max(dot(n, view), 0.0), 1.5));
+    if (uFine && vMat == M_CLOTH && vUv.x > 0.0) n = normalize(n + mat3(uModel) * slope / max(length(uModel[0].xyz), 1e-3));
     if (!uFine) {
       if (h != 0.0) n = bump(n, h);
       n = normalize(n + mat3(uModel) * slope / max(length(uModel[0].xyz), 1e-3) * (1.0 - pool));
@@ -211,7 +287,7 @@ void main() {
 
   // Snow settles on whatever faces up, with ragged edges.
   int mat = vMat;
-  if (uSnow > 0.0 && !uFine && vMat != M_WATER && vMat != M_FIRE && vMat != M_PAPER && vMat != M_CLOTH) {
+  if (uSnow > 0.0 && !uFine && vMat != M_FIRE && vMat != M_PAPER && vMat != M_CLOTH) {
     float cover = uSnow * smoothstep(0.50, 0.72, base.y + (vnoise(vLocal.xz * 2.3 + vLocal.y) - 0.5) * 0.35);
     if (vMat == M_PAVING || vMat == M_DIRT) cover *= smoothstep(0.42, 0.62, vnoise(vLocal.xz * 0.6 + 3.0));
     vec3 flakes = vec3(0.70, 0.76, 0.88);
@@ -237,8 +313,16 @@ void main() {
   float cloud = mix(mix(0.45, 1.15, smoothstep(0.30, 0.62, vnoise(vPos.xz * 0.07 + vec2(uTime * 0.05, uTime * 0.02)))), 0.42, uRain);
   float toMoon = dot(n, uMoonDir), sun = 0.0;
   // What faces away from the light needs no look at the shadow map, unless light shines through it.
-  if (toMoon > -0.2 || vMat == M_CLOTH || vMat == M_FOLIAGE || lawn) sun = moonShadow(base);
-  vec3 light = mix(uEarth, uSky, n.y * 0.5 + 0.5);
+  if (toMoon > -0.2 || vMat == M_CLOTH || vMat == M_FOLIAGE || lawn) {
+#ifdef ONLY_PLANTS
+    sun = lawn ? vLit.a : moonShadow(vPos, base);
+#else
+    sun = moonShadow(vPos, base);
+#endif
+  }
+  // The sky is brighter on the side of the sun, so that shade has a direction too.
+  vec3 above = uSky * (1.0 + 0.38 * dot(n.xz, uMoonDir.xz) * (1.0 - 0.7 * uRain)) + uSunColor * 0.035 * max(dot(n, uMoonDir), 0.0);
+  vec3 light = mix(uEarth, above, n.y * 0.5 + 0.5);
   // Sunlit ground throws its own warm light back up under eaves and chins.
   light += uSunColor * vec3(0.30, 0.25, 0.18) * 0.16 * (0.5 - 0.5 * n.y) * (1.0 - uRain * 0.6);
   if (uBeamCount > 0) {
@@ -265,46 +349,75 @@ void main() {
   float lit_ = vMat == M_SKIN ? max((toMoon + 0.18) / 1.18, 0.0) : max(toMoon, 0.0);
   light += uSky * uFlash * 5.0 + moon * (lit_ + thin * (0.35 * max(-toMoon, 0.0) + 0.9 * against)) * sun;
 
-  float a2 = max(rough * rough, 0.0025); a2 *= a2;
-  vec3 f0 = mix(vec3(vMat == M_WATER ? 0.02 : 0.04), alb, metal), shiny = vec3(0.0), air = vec3(0.0);
-  if (vMat != M_FIRE && vMat != M_RAIN) shiny += moon * shine(n, uMoonDir, view, a2) * max(toMoon, 0.0) * sun;
+  float facet = max(rough * rough, 0.0028), nv = clamp(dot(n, view), 0.001, 1.0);
+  vec3 f0 = mix(vec3(0.04), alb, metal), shiny = vec3(0.0), air = vec3(0.0), film = vec3(0.0);
+  bool unlit = vMat == M_FIRE || vMat == M_RAIN;
+  // The film lies smooth over the bumps beneath it.
+  vec3 top_ = coat > 0.0 ? normalize(mix(n, base, 0.7)) : n;
+  // Rough things scatter so evenly that their highlight cannot be told from their color.
+#ifdef ONLY_LEAVES
+  const bool glossy = false;
+#else
+  bool glossy = rough < 0.82 || metal > 0.0;
+#endif
+  if (!unlit && sun > 0.0) {
+    if (glossy) shiny += moon * sun * shine(n, uMoonDir, view, facet, f0);
+    if (coat > 0.0) film += moon * sun * shine(top_, uMoonDir, view, 0.012, vec3(0.04));
+  }
   float reach = length(uCam - vPos);
 
+#ifdef ONLY_PLANTS
+  if (lawn) light += vLit.rgb;
+#endif
   for (int i = 0; i < uLightCount; i++) {
     air += uLightCol[i] * uLightSlot[i].z * lampHalo(uLightPos[i].xyz - uCam, -view, reach);
+#ifdef ONLY_PLANTS
+    if (lawn) continue;                  // its lamp light came with the corners; only the glow in the air is left to add
+#endif
     vec3 d = uLightPos[i].xyz - vPos;
     float dist = length(d), k = dist / uLightPos[i].w;
     if (k >= 1.0) continue;
     d /= dist;
     float fall = (1.0 - k * k); fall *= fall * 1.12 / (0.7 + dist * dist * 0.27);
     float facing = dot(n, d);
+    #ifdef ONLY_LEAVES
+    float shade = 0.8;
+#else
     float shade = uLightSlot[i].x < 0.0 ? 1.0 : mix(1.0, lampShadow(int(uLightSlot[i].x), facing > 0.0 ? base : -base), uLightSlot[i].y);
+#endif
     // A little light always arrives indirectly, so lamp shadows are deep but not black.
     light += uLightCol[i] * fall * (max(facing, 0.0) * 0.92 * shade + max(-facing, 0.0) * thin * shade + 0.045);
-    // The flame has a size, which spreads its highlight on smooth things.
-    float soft = min(1.0, sqrt(a2) + 0.10 / (dist + 0.6));
-    shiny += uLightCol[i] * fall * shade * max(facing, 0.0) * shine(n, d, view, soft * soft);
+    if (shade * facing > 0.0) {
+      // The flame has a size, which spreads its highlight on smooth things.
+      float size_ = 0.055 / (dist + 0.5);
+      if (glossy) shiny += uLightCol[i] * fall * shade * shine(n, d, view, min(1.0, facet + size_), f0);
+      if (coat > 0.0) film += uLightCol[i] * fall * shade * shine(top_, d, view, 0.012 + size_, vec3(0.04));
+    }
   }
 
-  // What the surface mirrors: sky above, dim ground below. Smooth wet ground and water get the real picture later.
-  float nv = clamp(dot(n, view), 0.001, 1.0);
-  vec4 r_ = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
-  float a004 = min(r_.x * r_.x, exp2(-9.28 * nv)) * r_.x + r_.y;
-  vec3 mirror = f0 * (-1.04 * a004 + r_.z) + (1.04 * a004 + r_.w);
+  // What the surface mirrors: sky above, dim ground below. Smooth wet ground gets the real picture later.
+  vec3 mirror = mirrored(f0, rough, nv);
   float real_ = 0.0;
 #if !defined(ONLY_BITS) && !defined(ONLY_LEAVES)
   if (!uFine && metal < 0.5 && base.y > 0.85) real_ = smoothstep(0.42, 0.20, rough) * (mat == M_SNOW ? 0.0 : 1.0);
 #endif
-  if (vMat != M_FIRE && vMat != M_RAIN && uBeamCount == 0) {
-    vec3 bounce = reflect(-view, n);
-    vec3 seen = mix(uEarth * 1.2, skyColor(vec3(bounce.x, max(bounce.y, 0.02), bounce.z), rough * 7.0), smoothstep(-0.25, 0.15, bounce.y));
+  if (!unlit && uBeamCount == 0) {
     // Under eaves and against walls there is less sky to mirror than an open field would have.
-    seen *= mix(0.45, 1.0, smoothstep(0.0, 0.8, base.y));
-    shiny += seen * (1.0 - real_);
+    float roofed = mix(0.45, 1.0, smoothstep(0.0, 0.8, base.y));
+    vec3 bounce = reflect(-view, n);
+    vec3 seen = mix(uEarth * 1.2, glossy && real_ < 1.0 ? skyColor(vec3(bounce.x, max(bounce.y, 0.02), bounce.z), rough * 7.0) : uSky * 1.1, smoothstep(-0.25, 0.15, bounce.y));
+    shiny += seen * roofed * (1.0 - real_) * mirror;
+    if (coat > 0.0) {
+      bounce = reflect(-view, top_);
+      film += mix(uEarth * 1.2, skyColor(vec3(bounce.x, max(bounce.y, 0.02), bounce.z), 1.2), smoothstep(-0.15, 0.10, bounce.y)) * roofed * mirrored(vec3(0.04), 0.12, clamp(dot(top_, view), 0.001, 1.0));
+    }
   }
-  vec3 c = alb * (1.0 - metal) * light + shiny * mirror + glow;
+  glow *= vMat == M_PAPER ? mix(1.0, vKind.y > 0 ? 1.9 : 1.45, uGlare) : vMat == M_FIRE && !uFine ? mix(1.0, 3.2, uGlare) : vMat == M_FIRE ? mix(1.0, 2.4, uGlare) : 1.0;
+  // Fibres that stand up from cloth catch light along its edges.
+  if (sheen > 0.0) light += light * sheen * pow(1.0 - nv, 3.0) * 1.1;
+  vec3 c = alb * (1.0 - metal) * light + shiny + glow;
+  if (coat > 0.0) c = c * (1.0 - coat * (0.04 + 0.5 * pow(1.0 - nv, 5.0))) + film * coat;
   if (metal > 0.0) c += alb * metal * light * 0.22;      // brushed and dented: some light always finds its way back
-  bool unlit = vMat == M_FIRE || vMat == M_RAIN;
   if (uFine && !unlit) {
     // Mostly lit by the world. A faint key light keeps his shape readable in full dark.
     float rim = pow(1.0 - nv, 2.0), key = max(dot(n, normalize(vec3(0.75, 0.45, 0.10))), 0.0);
@@ -333,7 +446,7 @@ void main() {
   oData = vec4(n * 0.5 + 0.5, float(mat + (uFine ? 128 : 0)) / 255.0);
 }`;
 
-export const SCENE_FS = sceneShader(), LEAVES_FS = sceneShader('leaves'), BITS_FS = sceneShader('bits');
+export const SCENE_FS = sceneShader(), LEAVES_FS = sceneShader('leaves'), PLANTS_FS = sceneShader('plants'), BITS_FS = sceneShader('bits');
 
 /** Drawn behind everything in the third-person view. */
 export const SKY_VS = `${HEAD}
@@ -400,4 +513,4 @@ precision highp sampler2DArray;
 in vec2 vUv;
 flat in ivec2 vKind;
 uniform sampler2DArray uLeaves;
-void main() { if (texture(uLeaves, vec3(vUv, float(vKind.y))).a < 0.4) discard; }`;
+void main() { if (vKind.x == ${MAT.FIRE} || texture(uLeaves, vec3(vUv, float(vKind.y))).a < 0.4) discard; }`;

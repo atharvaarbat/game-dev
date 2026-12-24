@@ -1,5 +1,5 @@
 import { MAT } from '../engine/materials.js';
-import { add, cross, lerp, mul, normalize, rotY, rotZ, scale, sub, transformDir, transformPoint, translation } from '../engine/math.js';
+import { add, cross, lerp, mul, noise2, normalize, rotY, rotZ, scale, sub, transformDir, transformPoint, translation } from '../engine/math.js';
 
 // Architectural pieces shared by several catalog objects. All draw in local space.
 
@@ -43,6 +43,7 @@ export function spray(mb, rand, c, n, len, color, { droop = 0.5, wide = 0.055, r
 
 /** Boulder: a ball cut by random planes, so it has broken faces and edges. */
 export function boulder(mb, rand, c, rx, ry, rz, segs = 12) {
+  const rough = segs >= 12;
   const cuts = steps(11).map(() => {
     const a = rand() * 6.283, y = rand() * 1.5 - 0.5, w = Math.sqrt(Math.max(0, 1 - y * y));
     return [Math.cos(a) * w, y, Math.sin(a) * w, 0.66 + rand() * 0.26];
@@ -51,6 +52,8 @@ export function boulder(mb, rand, c, rx, ry, rz, segs = 12) {
     const a = -(u % 1) * Math.PI * 2, b = (v - 0.5) * Math.PI, d = [Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b)];
     let r = 1;
     for (const [x, y, z, at] of cuts) { const k = d[0] * x + d[1] * y + d[2] * z; if (k > 0.05) r = Math.min(r, at / k); }
+    // Weather has been at the broken faces: layers worn back unevenly, and corners rounded off.
+    if (rough) { const o = c[0] * 3.1 + c[2] * 1.7; r *= 0.94 + 0.13 * noise2(d[0] * 2.3 + o, d[2] * 2.3 + d[1] * 1.9 + 20) + 0.05 * noise2(d[0] * 6.5 + o, d[1] * 9 + d[2] * 6.5 + 40) - 0.05 * Math.max(0, r - 0.92) * 8 * 0.3; }
     return [c[0] + d[0] * rx * r, c[1] + d[1] * ry * r, c[2] + d[2] * rz * r];
   });
 }

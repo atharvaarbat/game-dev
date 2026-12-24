@@ -19,7 +19,7 @@ import { plot } from './geometry.js';
  *   rivers: [{ points, width, still }],     still: a lake shaped by a line, with no current
  *   floors: [{ x, z, w, d }],               paved areas
  *   paths: [{ points, width, style: 'dirt' | 'stones' | 'paved' }],
- *   grass: { short, reeds },                0..1 densities
+ *   grass: { short, reeds },                0..1 densities; reeds is the tall grass that can be cut
  *   objects: [{ type, x, z, turn, ...options }],
  *   scatter: [{ type, count, area, gap, ...options }],
  *   clear: [{ x, z, w, d, turn }],          areas that scatter and woods keep out of
@@ -40,7 +40,9 @@ import { plot } from './geometry.js';
  *   bounces onto the trees around it. beamColors: what lit air adds, in the middle and at the rim.
  * paint: exact colors the painted style may use, as '#rrggbb'.
  * photo: which photographed sky hangs over it, 'day', 'dusk' or 'rain' (textures.js). It takes on the color of `sky`.
- * exposure: how bright the picture is developed.
+ * exposure: how bright the picture is developed. bloom: strength of the glow round bright things, 0.16 unless given.
+ * plants: tint of all scanned plants, [1, 1, 1] unless given.
+ * hills: trees on the country beyond the map, as kinds of tree, or false for bare hills.
  * lamps: strength of lanterns and windows, which fade against the sun.
  */
 export const LOOKS = {
@@ -63,20 +65,20 @@ export const LOOKS = {
   dawn: {
     photo: 'dusk',
     sun: [1.30, 0.94, 0.74], dir: [0.55, 0.52, 0.66], sky: [0.130, 0.170, 0.260], earth: [0.060, 0.055, 0.052],
-    mist: 0.8, paper: 0.92, lamps: 0.6, ground: [0.24, 0.26, 0.13], dirt: [0.44, 0.35, 0.25],
+    mist: 0.5, paper: 0.92, lamps: 0.6, ground: [0.24, 0.26, 0.13], dirt: [0.44, 0.35, 0.25],
     blades: [[0.30, 0.32, 0.14], [0.62, 0.46, 0.20]],
   },
   haunted: {
     photo: 'rain',
     sun: [0.30, 0.52, 0.45], dir: [-0.30, 0.80, 0.52], sky: [0.044, 0.082, 0.088], earth: [0.020, 0.030, 0.027],
-    mist: 2.2, ground: [0.15, 0.19, 0.16], dirt: [0.33, 0.32, 0.28], blades: [[0.15, 0.24, 0.18], [0.33, 0.38, 0.28]], ripe: [0.7, 0.75, 0.6],
+    plants: [0.72, 0.95, 0.82], mist: 2.2, ground: [0.15, 0.19, 0.16], dirt: [0.33, 0.32, 0.28], blades: [[0.15, 0.24, 0.18], [0.33, 0.38, 0.28]], ripe: [0.7, 0.75, 0.6],
   },
   // Colors measured from references/Forest Mountain.png.
   forest: {
     sun: [2.7, 2.35, 0.72], dir: [-0.42, 0.70, 0.62], sky: [0.022, 0.112, 0.098], earth: [0.010, 0.050, 0.048],
     mist: 0.12, paper: 0.95, lamps: 0.6, ground: [0.20, 0.27, 0.10], dirt: [0.27, 0.25, 0.13],
     blades: [[0.22, 0.29, 0.10], [0.40, 0.42, 0.15]], ripe: [0.50, 0.56, 0.36],
-    exposure: 0.85,
+    exposure: 0.85, plants: [1.10, 1.12, 0.72],
     beamColors: [[0.185, 0.215, 0.080], [0.070, 0.195, 0.070]],
     paint: ['#050f13', '#08181b', '#0b1f1d', '#0c2826', '#12332b', '#194231', '#19492c', '#264c36', '#2c452b', '#364d2e', '#346150', '#3b6334', '#445e38',
       '#5a6f34', '#578037', '#657937', '#677d5a', '#758b36', '#6c923a', '#929937', '#9ea538', '#92aa40', '#c1b248', '#c5be49', '#d6bf5d', '#e4d564', '#ebd489', '#fef2b3'],
@@ -84,7 +86,7 @@ export const LOOKS = {
   winter: {
     photo: 'rain',
     sun: [0.30, 0.38, 0.56], dir: [-0.42, 0.72, 0.55], sky: [0.055, 0.070, 0.115], earth: [0.040, 0.046, 0.062],
-    mist: 0.6, snow: 1, paper: 0.3, ground: [0.62, 0.68, 0.80], dirt: [0.40, 0.42, 0.48], blades: [[0.44, 0.44, 0.40], [0.66, 0.62, 0.52]], ripe: [0.8, 0.75, 0.62],
+    plants: [1.25, 1.15, 1.02], mist: 0.6, snow: 1, paper: 0.3, ground: [0.62, 0.68, 0.80], dirt: [0.40, 0.42, 0.48], blades: [[0.44, 0.44, 0.40], [0.66, 0.62, 0.52]], ripe: [0.8, 0.75, 0.62],
   },
 };
 

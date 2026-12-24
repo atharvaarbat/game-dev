@@ -242,6 +242,13 @@ function start() {
     });
   };
 
+  /** Everyone whose feet press down the grass. */
+  const walkers = () => {
+    const feet = (p, reach = 0.56) => (p.body.grounded ? [{ pos: p.body.pos, vel: p.body.vel, reach, weight: 0.97 }] : []);
+    const people = story.active || story.titled ? [...story.people.values()].filter((a) => a.visible && a !== story.hero).flatMap((a) => feet(a.p, 0.56 * (a.p.size ?? 1))) : [];
+    return [...(player.doing === 'lie' || player.action?.move.down ? [{ pos: player.body.pos, vel: [0, 0, 0], reach: 1.1, weight: 1 }] : feet(player)), ...people];
+  };
+
   function frame(now) {
     // The first frame's timestamp can be older than `last`, and time must never run backwards.
     const dt = clamp((now - last) / 1000, 0, 0.05);
@@ -293,7 +300,7 @@ function start() {
     sound.update(dt, player, camera, weather);
 
     renderer.render({
-      dt, time, camera, hero: focus, lights: pickLights(time, focus), grass: level.grass, particles: effects.inst,
+      dt, time, camera, hero: focus, lights: pickLights(time, focus), walkers: walkers(), particles: effects.inst,
       items: [level.ground, ...heroItems, ...(told ? story.items(dt, debt / STEP, time, weather.wind) : []), ...level.items(), ...editor.items(input.pointer)],
       weather, look: level.def.look, ripples: effects.rippleData,
       worldShift: camera.shift,

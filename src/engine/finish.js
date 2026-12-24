@@ -4,7 +4,7 @@ import { SKYLIGHT } from './surfaces.js';
 
 // Passes over the finished 3D picture: contact shade, mirror images, and developing it for the screen.
 
-const PLACE = `
+export const PLACE = `
 uniform sampler2D uData, uDepth;
 uniform vec3 uForward, uCamRight, uCamUp;
 uniform vec2 uNearFar, uLens;
@@ -70,52 +70,58 @@ void main() {
 }`;
 
 /**
- * What water and wet ground mirror: follow the reflected ray through the picture until it meets something,
- * or take the sky if it leaves. Added to pixels whose alpha says they are smooth enough.
+ * Follow a mirrored ray through the picture until it meets something, or take the sky if it leaves.
+ * at: start, relative to the eye. z: its distance along the view. blur: how soft the sky is.
  */
-export const REFLECT_FS = `${HEAD}
-precision highp sampler2DArray;
-${PLACE}
-uniform sampler2D uLit, uHalf;            // the picture, and a half-size copy to take reflections from
-uniform mat4 uViewProj;
-uniform vec3 uCam, uSky, uEarth;
-out vec4 oColor;
+export const MIRROR = `
+uniform sampler2D uHalf;                  // half-size copy of the picture, to take reflections from
+uniform mat4 uSeen;                       // world to screen
 ${BAYER}
-${SKYLIGHT}
-void main() {
-  ivec2 t = ivec2(gl_FragCoord.xy);
-  float k = texelFetch(uLit, t, 0).a;
-  oColor = vec4(0.0);
-  if (k < 0.004) return;
-  vec2 size = vec2(textureSize(uDepth, 0));
-  vec3 at = place(t, size), n = normalize(texelFetch(uData, t, 0).xyz * 2.0 - 1.0), dir = reflect(normalize(at), n);
-  dir.y = max(dir.y, 0.01);
-  dir = normalize(dir);
-  vec3 seen = skyColor(dir, 1.5);
-  float far = 0.0, step_ = 0.10 + length(at) * 0.012, was = 0.0, hit = -1.0;
-  far = step_ * bayer4(t);
+vec3 trace(vec3 at, vec3 dir, float z, float blur, ivec2 t) {
+  vec3 seen = skyColor(dir, blur);
+  float step_ = 0.10 + z * 0.012, was = 0.0, hit = -1.0, far = step_ * bayer4(t);
   vec2 uv;
   for (int i = 0; i < 30; i++) {
     was = far; far += step_; step_ *= 1.17;
-    vec4 p = uViewProj * vec4(uCam + at + dir * far, 1.0);
+    vec4 p = uSeen * vec4(uCam + at + dir * far, 1.0);
     if (p.w < 0.05) break;
     uv = p.xy / p.w * 0.5 + 0.5;
     if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) break;
-    float there = metres(textureLod(uDepth, uv, 0.0).r), gap = p.w - there;
+    float gap = p.w - metres(textureLod(uDepth, uv, 0.0).r);
     if (gap > 0.0 && gap < step_ * 1.6 + 0.25) { hit = far; break; }
   }
   if (hit > 0.0) {
     float lo = was, hi = hit;
     for (int i = 0; i < 5; i++) {
       float mid = (lo + hi) * 0.5;
-      vec4 p = uViewProj * vec4(uCam + at + dir * mid, 1.0);
+      vec4 p = uSeen * vec4(uCam + at + dir * mid, 1.0);
       uv = p.xy / p.w * 0.5 + 0.5;
       if (p.w > metres(textureLod(uDepth, uv, 0.0).r)) hi = mid; else lo = mid;
     }
     vec2 rim = smoothstep(vec2(0.0), vec2(0.07), uv) * smoothstep(vec2(0.0), vec2(0.07), 1.0 - uv);
     seen = mix(seen, min(textureLod(uHalf, uv, 0.0).rgb, vec3(12.0)), rim.x * rim.y);
   }
-  oColor = vec4(seen * k, 0.0);
+  return seen;
+}
+`;
+
+/** What wet ground mirrors, added to pixels whose alpha says they are smooth enough. */
+export const REFLECT_FS = `${HEAD}
+precision highp sampler2DArray;
+${PLACE}
+uniform sampler2D uLit;
+uniform vec3 uCam, uSky;
+out vec4 oColor;
+${SKYLIGHT}
+${MIRROR}
+void main() {
+  ivec2 t = ivec2(gl_FragCoord.xy);
+  float k = texelFetch(uLit, t, 0).a;
+  oColor = vec4(0.0);
+  if (k < 0.004) return;
+  vec3 at = place(t, vec2(textureSize(uDepth, 0))), n = normalize(texelFetch(uData, t, 0).xyz * 2.0 - 1.0), dir = reflect(normalize(at), n);
+  dir.y = max(dir.y, 0.01);
+  oColor = vec4(trace(at, normalize(dir), dot(at, uForward), 1.5, t) * k, 0.0);
 }`;
 
 /**
@@ -126,24 +132,16 @@ export const DEVELOP_FS = `${HEAD}
 uniform sampler2D uLit, uGlow;
 uniform float uBloom, uExposure;
 out vec4 oColor;
+/** ACES curve (Narkowicz fit). */
+vec3 film(vec3 c) { return c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14); }
 void main() {
   ivec2 t = ivec2(gl_FragCoord.xy);
   vec3 c = max(texelFetch(uLit, t, 0).rgb, 0.0);
-  if (uBloom > 0.0) {
-    vec2 uv = gl_FragCoord.xy / vec2(textureSize(uLit, 0));
-    vec3 g = vec3(0.0);
-    for (int l = 1; l < 6; l++) {
-      vec2 px = 0.75 / vec2(textureSize(uGlow, l));
-      for (int i = 0; i < 4; i++) g += textureLod(uGlow, uv + (vec2(i & 1, i >> 1) - 0.5) * px * 1.4, float(l)).rgb * 0.05;
-    }
-    c = mix(c, g, uBloom);
-  }
   c *= uExposure;
-  // ACES curve (Narkowicz fit). Half of it goes by the brightest channel, so lamp light stays amber instead of washing out.
+  if (uBloom > 0.0) c += textureLod(uGlow, gl_FragCoord.xy / vec2(textureSize(uLit, 0)), 0.0).rgb * uBloom;
+  // Most of the curve goes by the brightest channel, so lamp light stays amber instead of washing out to white.
   float top = max(c.r, max(c.g, c.b));
-  vec3 each = c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14);
-  float whole = top * (2.51 * top + 0.03) / (top * (2.43 * top + 0.59) + 0.14);
-  c = mix(each, c / max(top, 1e-4) * whole, 0.5);
+  c = mix(film(c), c / max(top, 1e-4) * film(vec3(top)), 0.62);
   c = sqrt(clamp(c, 0.0, 1.0));
   oColor = vec4(mix(c, c * c * (3.0 - 2.0 * c), 0.22), 1.0);          // a little more contrast, as film has
 }`;

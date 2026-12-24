@@ -1,20 +1,26 @@
 import { createAtlas } from './glyphs.js';
 import { FACES, LightShadows, SHADOW_SLOTS } from './light-shadows.js';
-import { STRIDE, chunkMesh } from './mesh.js';
+import { LEAFY, SOLID, STRIDE, WATER, cellInstances, chunkMesh, sortKinds } from './mesh.js';
 import { identity, lookAt, mul, normalize, orthographic, add, length, scale, sphereVisible, sub } from './math.js';
 import * as S from './shaders.js';
+import { BLOOM_PROGRAMS, Bloom } from './bloom.js';
 import * as F from './finish.js';
 import { PAINT_FS } from './paint.js';
-import { BITS_FS, LEAF_SHADOW_FS, LEAVES_FS, SCENE_FS, SHADOW_FS, SKY_FS, SKY_VS } from './scene.js';
+import { PLANT_SHADOW_FS, PLANT_SHADOW_VS, PLANT_VS, Plants } from './plants.js';
+import { BITS_FS, LEAF_SHADOW_FS, LEAVES_FS, PLANTS_FS, SCENE_FS, SHADOW_FS, SKY_FS, SKY_VS } from './scene.js';
 import { SKIES, Textures } from './textures.js';
+import { TREAD_FS, TREAD_VS, Tread } from './tread.js';
+import { WATER_FS, WATER_MARK_FS } from './water.js';
 import { setBeams } from './beams.js';
 
 const SHADOW_SIZE = 2048;
-const SHADOW_HALF = 26;
-const SHADOW_SNAP = 2;   // metres the hero moves before static shadows are redrawn
-const FAR_HALF = 95, FAR_SNAP = 12;   // the coarse shadow map of the country further off
+/**
+ * Shadow maps of the sun or moon, one inside the other. half: metres from the middle to the edge. snap: how far the hero
+ * moves before the level is drawn into it again. deep: metres of depth. The last holds only things that never move.
+ */
+const CASCADES = [{ half: 11, snap: 1.5, deep: 70 }, { half: 38, snap: 4, deep: 130 }, { half: 105, snap: 14, deep: 340, still: true }];
 const LAMP_TILE = 320;       // shadow resolution of one cube face of one lantern
-const BLOOM = 0.055;         // share of light that lenses and eyes scatter around bright things
+const BLOOM = 0.16;          // how much of the glow is laid over the picture, unless a map says otherwise
 
 /**
  * Compile a set of programs, { name: [vertex, fragment] }. All of them are started before any is asked for
@@ -100,7 +106,9 @@ export class Renderer {
     this.progs = compile(gl, {
       scene: [S.SCENE_VS, SCENE_FS],
       leaves: [S.SCENE_VS, LEAVES_FS],
-      grass: [S.GRASS_VS, LEAVES_FS],
+      plants: [PLANT_VS, PLANTS_FS],
+      plantShadow: [PLANT_SHADOW_VS, PLANT_SHADOW_FS],
+      tread: [TREAD_VS, TREAD_FS],
       particles: [S.PARTICLE_VS, BITS_FS],
       rain: [S.RAIN_VS, BITS_FS],
       sky: [SKY_VS, SKY_FS],
@@ -111,17 +119,29 @@ export class Renderer {
       spread: [S.FULLSCREEN_VS, F.SPREAD_FS],
       reflect: [S.FULLSCREEN_VS, F.REFLECT_FS],
       develop: [S.FULLSCREEN_VS, F.DEVELOP_FS],
+      water: [S.SCENE_VS, WATER_FS],
+      waterMark: [S.SCENE_VS, WATER_MARK_FS],
+      ...BLOOM_PROGRAMS,
       cells: [S.FULLSCREEN_VS, S.CELLS_FS],
       composite: [S.FULLSCREEN_VS, S.COMPOSITE_FS],
     });
     this.emptyVao = gl.createVertexArray();
-    this.staticShadow = target(gl, SHADOW_SIZE, SHADOW_SIZE, 0, true);
-    this.shadow = target(gl, SHADOW_SIZE, SHADOW_SIZE, 0, true);
-    this.farShadow = target(gl, SHADOW_SIZE, SHADOW_SIZE, 0, true);
+    this.cascades = CASCADES.map((c) => ({ ...c, key: null, matrix: null, map: target(gl, SHADOW_SIZE, SHADOW_SIZE, 0, true), level: c.still ? null : target(gl, SHADOW_SIZE, SHADOW_SIZE, 0, true) }));
+    this.bloom = new Bloom(gl, this.progs, target, this.wide);
+    this.plants = new Plants(gl);
+    this.plants.onReady = () => this.resetShadows();
+    this.tread = new Tread(gl, this.progs.tread, target, this.wide);
+    // Attributes that a mesh does not have take these values: a thing drawn once stands at the origin, unturned.
+    gl.vertexAttrib4f(4, 0, 0, 0, 1);
+    gl.vertexAttrib4f(5, 1, 0, 1, 1);
+    // Reads a shadow map as plain distances instead of comparing with it.
+    this.plain = gl.createSampler();
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.samplerParameteri(this.plain, k, gl.NEAREST);
+    gl.samplerParameteri(this.plain, gl.TEXTURE_COMPARE_MODE, gl.NONE);
     this.lampStatic = target(gl, LAMP_TILE * FACES, LAMP_TILE * SHADOW_SLOTS, 0, true);
     this.lamp = target(gl, LAMP_TILE * FACES, LAMP_TILE * SHADOW_SLOTS, 0, true);
     this.lampShadows = new LightShadows();
-    for (const { depth } of [this.shadow, this.farShadow, this.lamp]) {
+    for (const { depth } of [...this.cascades.map((c) => c.map), this.lamp]) {
       gl.bindTexture(gl.TEXTURE_2D, depth);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
@@ -158,9 +178,8 @@ export class Renderer {
     this.shade = target(gl, hw, hh, 1, false);
     this.half = target(gl, hw, hh, 1, false, this.wide);
     gl.bindTexture(gl.TEXTURE_2D, this.half.colors[0]);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.generateMipmap(gl.TEXTURE_2D);
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+    this.bloom.resize(sw, sh);
     gl.bindTexture(gl.TEXTURE_2D, this.lit.colors[0]);
     for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
     // The same color image without depth or normals attached, so a pass can read those while writing it.
@@ -181,8 +200,8 @@ export class Renderer {
     this.paint = target(gl, Math.ceil(w / this.world.cw) + 2, Math.ceil(h / this.world.cw) + 2, 1, false);
   }
 
-  /** Upload a mesh built by MeshBuilder. */
-  mesh(data, usage = this.gl.STATIC_DRAW) {
+  /** Upload a mesh built by MeshBuilder. `weave`: for cloth, where each corner lies on the bolt, in metres. */
+  mesh(data, usage = this.gl.STATIC_DRAW, weave = null) {
     const { gl } = this;
     const vao = gl.createVertexArray(), vbo = gl.createBuffer();
     gl.bindVertexArray(vao);
@@ -192,23 +211,83 @@ export class Renderer {
       gl.enableVertexAttribArray(loc);
       gl.vertexAttribPointer(loc, size, gl.FLOAT, false, STRIDE * 4, off * 4);
     });
+    let ibo;
+    if (weave) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, ibo = gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, weave, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(6);
+      gl.vertexAttribPointer(6, 2, gl.FLOAT, false, 0, 0);
+    }
     gl.bindVertexArray(null);
-    return { vao, vbo, count: data.length / STRIDE };
+    return { vao, vbo, ibo, count: data.length / STRIDE };
   }
   /** Large static mesh, drawn in frustum-culled chunks. */
   level(data) {
     const { data: sorted, chunks } = chunkMesh(data);
-    return Object.assign(this.mesh(sorted), { chunks, leafy: chunks.some((c) => c.leafy) });
+    return Object.assign(this.mesh(sorted), { chunks, leafy: chunks.some((c) => c.kind === LEAFY), wet: chunks.some((c) => c.kind === WATER) });
+  }
+  /**
+   * The same few models drawn hundreds of times. lods: meshes from detailed to plain; far: from how many metres each
+   * plainer one takes over; reach: beyond this nothing is drawn. places: 8 floats a copy, x y z size, cos sin
+   * brightness height. Copies are kept in cells on the ground, so that whole groups can be skipped at once.
+   */
+  scatter({ lods, places, far = [], reach = Infinity, cell = 14 }) {
+    const { gl } = this, size = lods[0].reduce((m, v, i) => (i % STRIDE < 3 ? Math.max(m, Math.abs(v)) : m), 0), ibo = gl.createBuffer();
+    const cells = cellInstances(places, cell, (list, i) => size * list[i + 3] * Math.max(1, list[i + 7]) * 1.2);
+    gl.bindBuffer(gl.ARRAY_BUFFER, ibo);
+    gl.bufferData(gl.ARRAY_BUFFER, places, gl.STATIC_DRAW);
+    const meshes = lods.map((data) => {
+      const { data: sorted, ranges } = sortKinds(data), m = this.mesh(sorted);
+      gl.bindVertexArray(m.vao);
+      for (const loc of [4, 5]) { gl.enableVertexAttribArray(loc); gl.vertexAttribDivisor(loc, 1); }
+      gl.bindVertexArray(null);
+      return { ...m, ranges };
+    });
+    return { scatter: true, lods: meshes, ibo, cells, far, reach, count: 1, leafy: meshes.some((m) => m.ranges[LEAFY][1]), wet: false };
+  }
+  /**
+   * Parts of a mesh inside the view, nearest first, so that hidden surfaces fail the depth test before they are shaded.
+   * The camera asks several times a frame, for each kind of surface, and gets the same list again.
+   */
+  inView(owner, parts, viewProj, eye) {
+    this.views ??= new WeakMap();
+    const known = this.views.get(owner);
+    if (eye && known?.viewProj === viewProj && known.parts === parts) return known.list;
+    const list = [];
+    for (const c of parts) if (sphereVisible(viewProj, c.center, c.radius)) {
+      if (eye) c.away = Math.max(0, Math.hypot(c.center[0] - eye[0], c.center[1] - eye[1], c.center[2] - eye[2]) - c.radius);
+      list.push(c);
+    }
+    if (eye) { list.sort((a, b) => a.away - b.away); this.views.set(owner, { viewProj, parts, list }); }
+    return list;
+  }
+  drawScatter({ lods, ibo, cells, far, reach }, viewProj, eye, kind) {
+    const { gl } = this;
+    let bound = null;
+    gl.bindBuffer(gl.ARRAY_BUFFER, ibo);
+    if (!lods.some((m) => m.ranges[kind][1])) return;
+    for (const c of this.inView(cells, cells, viewProj, eye)) {
+      const away = eye ? c.away : 1e6;      // shadows make do with the plainest model
+      if (eye && away > reach) continue;
+      const m = lods[Math.min(lods.length - 1, far.filter((d) => away > d).length)], [first, count] = m.ranges[kind];
+      if (!count) continue;
+      if (bound !== m) gl.bindVertexArray((bound = m).vao);
+      gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 32, c.first * 32);
+      gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 32, c.first * 32 + 16);
+      gl.drawArraysInstanced(gl.TRIANGLES, first, count, c.count);
+    }
   }
   /** Release a mesh or instanced batch. */
-  free({ vao, vbo, ibo }) {
+  free({ vao, vbo, ibo, lods }) {
     const { gl } = this;
+    lods?.forEach((m) => this.free(m));
+    if (lods) return void gl.deleteBuffer(ibo);
     gl.deleteVertexArray(vao);
     for (const b of [vbo, ibo]) if (b) gl.deleteBuffer(b);
   }
   /** Forget cached shadows; call after the level changes. */
   resetShadows() {
-    this.shadowKey = this.farKey = null;
+    for (const c of this.cascades) c.key = null;
     this.lampShadows = new LightShadows();
   }
   updateMesh(mesh, data) {
@@ -219,8 +298,8 @@ export class Renderer {
   }
 
   /** `shape` is a flat xyz triangle list, `instances` holds 8 floats per copy. */
-  instanced(shape, instances) {
-    const { gl } = this;
+  instanced(shape, instances, cell = 0) {
+    const { gl } = this, cells = cell ? cellInstances(instances, cell) : null;      // sorts them in place
     const vao = gl.createVertexArray(), vbo = gl.createBuffer(), ibo = gl.createBuffer();
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
@@ -235,7 +314,7 @@ export class Renderer {
       gl.vertexAttribDivisor(loc, 1);
     }
     gl.bindVertexArray(null);
-    return { vao, vbo, ibo, verts: shape.length / 3, count: instances.length / 8 };
+    return { vao, vbo, ibo, verts: shape.length / 3, count: instances.length / 8, cells };
   }
   updateInstances(inst, data, count) {
     const { gl } = this;
@@ -252,6 +331,8 @@ export class Renderer {
       if (!u[name]) continue;
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(kind, tex);
+      // Units 0-14 may still carry the plain sampler from the last program.
+      gl.bindSampler(i, name === 'uShadowDepth' ? this.plain : null);
       gl.uniform1i(u[name], i++);
     }
     gl.activeTexture(gl.TEXTURE0 + 15);        // left free, so that loading a texture never disturbs a bound one
@@ -268,28 +349,40 @@ export class Renderer {
     gl.uniform3fv(u.uSkyRainHue, rain.hue);
   }
 
-  /** `leafy` picks the chunks made of leaf pictures, which need a program that can leave gaps. */
-  drawItems(u, items, viewProj, eye, leafy = false) {
+  /** `kind` picks what the program at hand can draw: solid things, leaf pictures or water. */
+  drawItems(u, items, viewProj, eye, kind = SOLID) {
     const { gl } = this;
     for (const it of items) {
-      if (!it.mesh.count || (leafy && !it.mesh.leafy)) continue;
+      if (!it.mesh.count || (kind === LEAFY && !it.mesh.leafy) || (kind === WATER && !it.mesh.wet)) continue;
       gl.uniformMatrix4fv(u.uModel, false, it.model ?? identity());
       if (u.uFine) gl.uniform1i(u.uFine, it.fine ? 1 : 0);
       if (u.uWorn) gl.uniform1i(u.uWorn, it.fine && it.model && !it.loose ? 1 : 0);
+      if (it.mesh.scatter) { this.drawScatter(it.mesh, viewProj, eye, kind); continue; }
       gl.bindVertexArray(it.mesh.vao);
       if (!it.mesh.chunks) gl.drawArrays(gl.TRIANGLES, 0, it.mesh.count);
       else {
-        // Nearest first, so hidden surfaces fail the depth test before they are shaded.
-        const seen = it.mesh.chunks.filter((c) => !!c.leafy === leafy && sphereVisible(viewProj, c.center, c.radius));
-        if (eye) seen.sort((a, b) => length(sub(a.center, eye)) - length(sub(b.center, eye)));
-        for (const c of seen) gl.drawArrays(gl.TRIANGLES, c.first, c.count);
+        for (const c of this.inView(it.mesh, it.mesh.chunks, viewProj, eye)) if ((c.kind ?? SOLID) === kind) gl.drawArrays(gl.TRIANGLES, c.first, c.count);
       }
     }
   }
 
+  /** Trees and bushes into a shadow map: plain models near the hero, pictures beyond. */
+  drawPlantShadows(frame, matrix) {
+    const { gl, progs: { plantShadow: { p, u } }, plants } = this, lists = plants.gather(matrix, frame.hero, 40);
+    if (!lists.length) return;
+    gl.useProgram(p);
+    gl.uniformMatrix4fv(u.uViewProj, false, matrix);
+    gl.uniform1f(u.uTime, frame.time);
+    gl.uniform1f(u.uGust, frame.weather.gust);
+    this.bindTextures(u, { uTread: this.tread.texture });      // two kinds of sampler may not share a unit, even unused
+    plants.draw(u, lists, frame.hero, () => [1, 1, 1], 1);
+  }
+
   /** Draw into a shadow map, leaves with their gaps. */
   drawShadows(frame, items, matrix) {
-    const { gl, progs } = this, leafy = items.filter((i) => i.mesh.leafy);
+    const { gl, progs } = this;
+    items = items.filter((i) => !i.noShadow);
+    const leafy = items.filter((i) => i.mesh.leafy);
     for (const [prog, list, gaps] of [[progs.shadow, items, false], [progs.leafShadow, leafy, true]]) {
       if (!list.length) continue;
       gl.useProgram(prog.p);
@@ -297,8 +390,48 @@ export class Renderer {
       gl.uniform1f(prog.u.uTime, frame.time);
       gl.uniform1f(prog.u.uGust, frame.weather.gust);
       if (gaps) this.bindTextures(prog.u, {}, { uLeaves: this.textures.leaves });
-      this.drawItems(prog.u, list, matrix, undefined, gaps);
+      this.drawItems(prog.u, list, matrix, undefined, gaps ? LEAFY : SOLID);
     }
+  }
+
+  /**
+   * Shadows of the sun or moon. Each map keeps the level from the last time the hero had moved far enough to redraw it;
+   * moving things are drawn over a copy each frame, into the smallest map that holds them.
+   */
+  drawSunShadows(frame, level, sunDir) {
+    const { gl } = this, { hero } = frame, moving = frame.items.filter((i) => !i.static && !i.noShadow);
+    gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
+    // Slopes turned away from the light would shade themselves in stripes without this.
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(1.2, 2.5);
+    this.cascades.forEach((c, index) => {
+      const at = [hero[0], c.still ? 0 : hero[1], hero[2]].map((v, i) => Math.round(v / (i === 1 ? 5 : c.snap)) * (i === 1 ? 5 : c.snap)), key = at.join();
+      const fresh = c.key !== key;
+      if (fresh) {
+        c.key = key;
+        c.matrix = mul(orthographic(c.half, c.half, 1, c.deep), lookAt(add(at, scale(sunDir, c.deep / 2)), at));
+        // Line the map up with whole texels, or shadow edges would hop each time it moves.
+        for (const k of [12, 13]) c.matrix[k] = Math.round((c.matrix[k] * SHADOW_SIZE) / 2) / (SHADOW_SIZE / 2);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, (c.level ?? c.map).fb);
+        gl.clear(gl.DEPTH_BUFFER_BIT);
+        this.drawShadows(frame, level, c.matrix);
+        this.drawPlantShadows(frame, c.matrix);
+      }
+      if (c.still) return;
+      const near = this.cascades[0].half * 0.8, own = moving.filter((i) => {
+        if (!i.bounds) return true;
+        const d = length(sub(i.bounds.center, hero));
+        return index ? d + i.bounds.radius > near && d < c.half * 1.3 : d < c.half * 1.4 + i.bounds.radius;
+      });
+      if (!fresh && !own.length && !c.dirty) return;
+      c.dirty = own.length > 0;
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, c.level.fb);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, c.map.fb);
+      gl.blitFramebuffer(0, 0, SHADOW_SIZE, SHADOW_SIZE, 0, 0, SHADOW_SIZE, SHADOW_SIZE, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, c.map.fb);
+      this.drawShadows(frame, own, c.matrix);
+    });
+    gl.disable(gl.POLYGON_OFFSET_FILL);
   }
 
   /**
@@ -351,42 +484,20 @@ export class Renderer {
   /**
    * frame: { dt, time, camera:{eye,viewProj,right,up,near,far}, hero, lights, items,
    *          weather:{rain,snow,wet,flash,gust}, look (see LOOKS in maps/format.js), ripples: Float32Array of vec4,
-   *          grass:[inst], particles, worldShift:[x,y], heroShift:[x,y] }
+   *          walkers: [{ pos, vel, reach, weight }], particles, worldShift:[x,y], heroShift:[x,y] }
    */
   render(frame) {
     const { gl, progs } = this;
     const { camera, hero, weather, look } = frame, sunDir = normalize(look.dir);
     gl.enable(gl.DEPTH_TEST);
 
-    // Shadow map. The static level is cached and only redrawn when the hero has
-    // moved a couple of metres; moving things are drawn over a copy each frame.
-    const c = [Math.round(hero[0] / SHADOW_SNAP) * SHADOW_SNAP, Math.round(hero[1] / 5) * 5, Math.round(hero[2] / SHADOW_SNAP) * SHADOW_SNAP];
-    const lightView = lookAt(add(c, scale(sunDir, 45)), c);
-    const shadowMat = mul(orthographic(SHADOW_HALF, SHADOW_HALF, 1, 90), lightView);
-    // Line the map up with whole texels, or shadow edges would hop each time it moves.
-    for (const k of [12, 13]) shadowMat[k] = Math.round((shadowMat[k] * SHADOW_SIZE) / 2) / (SHADOW_SIZE / 2);
-    gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
     const level = frame.items.filter((i) => i.static);
-    if (this.shadowKey !== c.join()) {
-      this.shadowKey = c.join();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.staticShadow.fb);
-      gl.clear(gl.DEPTH_BUFFER_BIT);
-      this.drawShadows(frame, level, shadowMat);
-    }
-    const far = [hero[0], 0, hero[2]].map((v) => Math.round(v / FAR_SNAP) * FAR_SNAP);
-    if (this.farKey !== far.join()) {
-      this.farKey = far.join();
-      this.farMat = mul(orthographic(FAR_HALF, FAR_HALF, 1, 330), lookAt(add(far, scale(sunDir, 165)), far));
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.farShadow.fb);
-      gl.clear(gl.DEPTH_BUFFER_BIT);
-      this.drawShadows(frame, level, this.farMat);
-    }
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.staticShadow.fb);
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.shadow.fb);
-    gl.blitFramebuffer(0, 0, SHADOW_SIZE, SHADOW_SIZE, 0, 0, SHADOW_SIZE, SHADOW_SIZE, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadow.fb);
-    this.drawShadows(frame, frame.items.filter((i) => !i.noShadow && !i.static), shadowMat);
+    this.drawSunShadows(frame, level, sunDir);
     const lights = frame.lights.slice(0, S.MAX_LIGHTS);
+    gl.disable(gl.DEPTH_TEST);
+    gl.bindVertexArray(this.emptyVao);
+    this.tread.update(frame.walkers ?? [], hero, frame.dt);
+    gl.enable(gl.DEPTH_TEST);
     this.drawLampShadows(frame, lights);
 
     // Lit 3D scene.
@@ -395,11 +506,11 @@ export class Renderer {
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const painted = this.style === 'painted', { slots } = this.lampShadows;
-    const setup = ({ p, u }) => {
+    const setup = ({ p, u }, more = {}) => {
       gl.useProgram(p);
       gl.uniformMatrix4fv(u.uViewProj, false, camera.viewProj);
-      gl.uniformMatrix4fv(u.uShadowMat, false, shadowMat);
-      if (u.uFarMat) gl.uniformMatrix4fv(u.uFarMat, false, this.farMat);
+      this.setShade(u);
+      gl.uniform1f(u.uGlare, this.raw ? 1 : 0);
       this.setSky(u, frame);
       gl.uniform3fv(u.uCam, camera.eye);
       gl.uniform3fv(u.uHero, hero);
@@ -430,7 +541,7 @@ export class Renderer {
         gl.uniform4fv(u.uSlotPos, slots.flatMap((s) => (s ? [...s.pos, s.radius] : [0, 0, 0, 1])));
       }
       const { color, relief, sky, noise, leaves } = this.textures;
-      this.bindTextures(u, { uShadow: this.shadow.depth, uFarShadow: this.farShadow.depth, uLampShadow: this.lamp.depth, uNoise: noise }, { uPhoto: color, uRelief: relief, uSkyMap: sky, uLeaves: leaves });
+      this.bindTextures(u, { ...this.shadeMaps, uLampShadow: this.lamp.depth, uNoise: noise, ...more }, { uPhoto: color, uRelief: relief, uSkyMap: sky, uLeaves: leaves });
       return u;
     };
     // The level's depth first, then its surfaces: each pixel is lit once, however many walls stand behind each other.
@@ -444,18 +555,18 @@ export class Renderer {
     gl.depthFunc(gl.LEQUAL);
     this.drawItems(setup(progs.scene), [...frame.items].reverse(), camera.viewProj, camera.eye);
     gl.depthFunc(gl.LESS);
-    this.drawItems(setup(progs.leaves), frame.items.filter((i) => i.mesh.leafy), camera.viewProj, camera.eye, true);
-    let u = setup(progs.grass);
+    // Trees on the map before those on the hills, which they mostly hide.
+    this.drawItems(setup(progs.leaves), frame.items.filter((i) => i.mesh.leafy).sort((a, b) => !!a.mesh.scatter - !!b.mesh.scatter), camera.viewProj, camera.eye, LEAFY);
+    // No depth pass first for plants, unlike walls: measured, it costs a little more than it saves.
+    let u = setup(progs.plants, { uTread: this.tread.texture });
+    const tint = look.plants ?? [1, 1, 1];
     gl.uniform1i(u.uFine, 0);
-    gl.uniform3fv(u.uBladeA, look.blades[0]);
-    gl.uniform3fv(u.uBladeB, look.blades[1]);
-    gl.uniform3fv(u.uRipe, look.ripe);
-    for (const g of frame.grass) {
-      gl.bindVertexArray(g.vao);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, g.verts, g.count);
-    }
+    gl.uniform2fv(u.uTreadAt, this.tread.at);
+    gl.uniformMatrix4fv(u.uModel, false, identity());
+    this.plants.draw(u, this.plants.gather(camera.viewProj, camera.eye), camera.eye, () => tint, 14);
     this.drawOcclusion(camera);
     this.drawReflections(frame);
+    this.drawWater(frame, setup);
     if (frame.particles.count) {
       u = setup(progs.particles);
       gl.uniform1f(u.uGrain, this.raw ? 0.32 : 1);
@@ -496,7 +607,7 @@ export class Renderer {
     gl.bindVertexArray(this.emptyVao);
     this.develop(look);
     const toScene = [this.scene.w / this.w, this.scene.h / this.h];
-    if (this.raw) { /* shown as it is */ } else if (painted) this.drawPainting(frame, toScene, shadowMat, sunDir);
+    if (this.raw) { /* shown as it is */ } else if (painted) this.drawPainting(frame, toScene, sunDir);
     else this.drawCells(frame, toScene);
 
     // Finished cells or pixels -> screen.
@@ -523,10 +634,59 @@ export class Renderer {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
+  get shadeMaps() { const [a, b, c] = this.cascades; return { uShadow: a.map.depth, uMidShadow: b.map.depth, uFarShadow: c.map.depth, uShadowDepth: a.map.depth }; }
+  /** Uniforms of moonShadow(). */
+  setShade(u) {
+    if (!u.uShadowMat) return;
+    const { gl, cascades: [a, b, c] } = this;
+    gl.uniformMatrix4fv(u.uShadowMat, false, a.matrix);
+    gl.uniformMatrix4fv(u.uMidMat, false, b.matrix);
+    gl.uniformMatrix4fv(u.uFarMat, false, c.matrix);
+    gl.uniform4f(u.uShadowSpan, a.half * 2, b.half * 2, c.half * 2, a.deep - 1);
+  }
+
+  /** Lay the water over the finished land. It reads the land's colors and depth, so it is drawn without its own. */
+  drawWater(frame, setup) {
+    const { gl, progs, scene } = this, { camera } = frame, wet = frame.items.filter((i) => i.mesh.wet);
+    if (!wet.some((i) => i.mesh.chunks.some((c) => c.kind === WATER && sphereVisible(camera.viewProj, c.center, c.radius)))) return;
+    this.copyFull();
+    const u = setup(progs.water, { uLit: this.mirror, uHalf: this.half.colors[0], uData: scene.colors[1], uDepth: scene.depth });
+    this.setPlace(u, camera, null);
+    gl.uniformMatrix4fv(u.uSeen, false, camera.viewProj);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.litOnly);
+    gl.disable(gl.DEPTH_TEST);
+    this.drawItems(u, wet, camera.viewProj, camera.eye, WATER);
+    gl.enable(gl.DEPTH_TEST);
+    // Then its depth and material, without touching the color.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, scene.fb);
+    gl.drawBuffers([gl.NONE, gl.COLOR_ATTACHMENT1]);
+    gl.useProgram(progs.waterMark.p);
+    gl.uniformMatrix4fv(progs.waterMark.u.uViewProj, false, camera.viewProj);
+    this.drawItems(progs.waterMark.u, wet, camera.viewProj, camera.eye, WATER);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+  }
+
+  /** Copies of the picture as it stands: full size, and half size for reflections. */
+  copyFull() {
+    const { gl, scene } = this;
+    this.copyHalf();
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.litOnly);
+    this.mirror ??= gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + 15);
+    gl.bindTexture(gl.TEXTURE_2D, this.mirror);
+    if (this.mirrorSize !== `${scene.w}x${scene.h}`) {
+      this.mirrorSize = `${scene.w}x${scene.h}`;
+      gl.texImage2D(gl.TEXTURE_2D, 0, this.wide ? gl.RGBA16F : gl.RGBA8, scene.w, scene.h, 0, gl.RGBA, this.wide ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
+      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+      for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+    }
+    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, scene.w, scene.h);
+  }
+
   /** Uniforms of the passes that work out where in the world a pixel is. */
   setPlace(u, camera, more = {}, stacks = {}) {
     const { gl, scene } = this, t = Math.tan(camera.fov / 2);
-    this.bindTextures(u, { uData: scene.colors[1], uDepth: scene.depth, ...more }, stacks);
+    if (more) this.bindTextures(u, { uData: scene.colors[1], uDepth: scene.depth, ...more }, stacks);
     gl.uniform2f(u.uNearFar, camera.near, camera.far);
     if (u.uLens) gl.uniform2f(u.uLens, (t * this.w) / this.h, t);
     if (u.uForward) gl.uniform3fv(u.uForward, camera.forward);
@@ -567,23 +727,12 @@ export class Renderer {
   /** Add what water and wet ground mirror. Reads the picture from a copy, because it writes to the original. */
   drawReflections(frame) {
     const { gl, progs, scene } = this, { u, p } = progs.reflect, { camera, look } = frame;
-    this.copyHalf();
-    // The mirror strength sits in the alpha of the picture itself, so that is copied too.
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.litOnly);
-    this.mirror ??= gl.createTexture();
-    gl.activeTexture(gl.TEXTURE0 + 15);
-    gl.bindTexture(gl.TEXTURE_2D, this.mirror);
-    if (this.mirrorSize !== `${scene.w}x${scene.h}`) {
-      this.mirrorSize = `${scene.w}x${scene.h}`;
-      gl.texImage2D(gl.TEXTURE_2D, 0, this.wide ? gl.RGBA16F : gl.RGBA8, scene.w, scene.h, 0, gl.RGBA, this.wide ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
-      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
-    }
-    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, scene.w, scene.h);
+    this.copyFull();           // the mirror strength sits in the alpha of the picture itself
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.litOnly);
     gl.useProgram(p);
     this.setPlace(u, camera, { uLit: this.mirror, uHalf: this.half.colors[0] }, { uSkyMap: this.textures.sky });
     this.setSky(u, frame);
-    gl.uniformMatrix4fv(u.uViewProj, false, camera.viewProj);
+    gl.uniformMatrix4fv(u.uSeen, false, camera.viewProj);
     gl.uniform3fv(u.uCam, camera.eye);
     gl.uniform3fv(u.uSky, look.sky);
     gl.disable(gl.DEPTH_TEST);
@@ -598,19 +747,16 @@ export class Renderer {
 
   /** Linear light -> the picture everything after this works from. */
   develop(look) {
-    const { gl, progs, lit, half, scene } = this, { u, p } = progs.develop;
-    this.copyHalf();
-    gl.activeTexture(gl.TEXTURE0 + 15);
-    gl.bindTexture(gl.TEXTURE_2D, half.colors[0]);
-    gl.generateMipmap(gl.TEXTURE_2D);
+    const { gl, progs, lit, scene, bloom } = this, { u, p } = progs.develop;
+    // Glyphs and flat dabs lose the fine highlights that make a dark picture readable, so night is developed brighter for them.
+    const lift = this.raw ? 1 : 2.3 - 1.1 * Math.min(1, look.paper), exposure = (look.exposure ?? 1.25) * lift, glow = this.raw ? look.bloom ?? BLOOM : 0;
+    if (glow) bloom.draw(scene.colors[0], scene.w, scene.h, { exposure, from: look.bloomFrom });
     gl.bindFramebuffer(gl.FRAMEBUFFER, lit.fb);
     gl.viewport(0, 0, lit.w, lit.h);
     gl.useProgram(p);
-    this.bindTextures(u, { uLit: scene.colors[0], uGlow: half.colors[0] });
-    gl.uniform1f(u.uBloom, this.raw ? BLOOM : 0);
-    // Glyphs and flat dabs lose the fine highlights that make a dark picture readable, so night is developed brighter for them.
-    const lift = this.raw ? 1 : 2.3 - 1.1 * Math.min(1, look.paper);
-    gl.uniform1f(u.uExposure, (look.exposure ?? 1.25) * lift);
+    this.bindTextures(u, { uLit: scene.colors[0], uGlow: bloom.texture });
+    gl.uniform1f(u.uBloom, glow);
+    gl.uniform1f(u.uExposure, exposure);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -636,15 +782,15 @@ export class Renderer {
   }
 
   /** Painted style: one texel per chunky pixel, square and as wide as a character. */
-  drawPainting({ camera, weather, look, time, worldShift }, toScene, shadowMat, sunDir) {
+  drawPainting({ camera, weather, look, time, worldShift }, toScene, sunDir) {
     const { gl, progs, paint } = this, { u } = progs.paint, size = this.world.cw;
     const cells = worldShift.map((v) => Math.floor(v / size)), t = Math.tan(camera.fov / 2);
     paint.origin = worldShift.map((v, i) => Math.floor(v) - cells[i] * size - size);
     gl.useProgram(progs.paint.p);
-    this.bindTextures(u, { uColor: this.lit.colors[0], uData: this.scene.colors[1], uDepth: this.scene.depth, uShadow: this.shadow.depth });
+    this.bindTextures(u, { uColor: this.lit.colors[0], uData: this.scene.colors[1], uDepth: this.scene.depth, uShadow: this.cascades[1].map.depth });
     gl.bindFramebuffer(gl.FRAMEBUFFER, paint.fb);
     gl.viewport(0, 0, paint.w, paint.h);
-    gl.uniformMatrix4fv(u.uShadowMat, false, shadowMat);
+    gl.uniformMatrix4fv(u.uShadowMat, false, this.cascades[1].matrix);
     gl.uniform2f(u.uCell, size, size);
     gl.uniform2fv(u.uOrigin, paint.origin);
     gl.uniform2i(u.uCellShift, cells[0], cells[1]);

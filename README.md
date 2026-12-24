@@ -36,8 +36,9 @@ The game opens on **The Eighth Name**, a samurai story in ten episodes. Episode 
 
 ## How a frame is made
 
-1. **Shadow maps**: one for the moon, plus cube maps for the four lanterns that matter most to the
-   hero. The static level is cached; moving objects are added each frame.
+1. **Shadow maps**: three for the sun or moon, one inside the other, the smallest sharp enough for fingers, with edges
+   that soften with distance; plus cube maps for the four lanterns that matter most to the hero. The static level is
+   cached; moving objects are added each frame.
 2. **3D scene** (`scene.js`): moon, up to 12 lamps, glow in damp air, light through cloth and leaves. Outputs
    linear light, normals, material id and depth, in perspective. `surfaces.js` gives every material its photo texture,
    bumps, roughness and shine, over layouts that follow the shape (tile courses, stone joints, puddles). `finish.js`
@@ -131,7 +132,8 @@ list it in `src/game/sounds.js`.
 
 - `src/engine/`: math, meshes, renderer, shaders, glyphs, physics. Knows nothing about the game.
 - `src/maps/`: map format, object catalog, terrain, builder, random generator, hand-made maps.
-- `src/game/`: level loading, editor, map menu, trees, player, props, hangings, weather, camera, effects, main loop.
+- `plants/`: scanned trees, bushes and grass, see `plants/CREDITS.md`.
+- `src/game/`: level loading, editor, map menu, willows, player, props, hangings, weather, camera, effects, main loop.
 
 Good places to tweak: camera constants in `camera.js`, light and colors per mood in `LOOKS`
 (`maps/format.js`), movement speeds in `player.js`.

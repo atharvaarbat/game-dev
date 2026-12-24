@@ -87,7 +87,7 @@ export class Stage {
 
   /** Be on a map, with its own light or another look's. The map is only rebuilt when it is a different one. */
   place(map, { light, rain = false, moon = 1 } = {}) {
-    if (this.level?.def.id !== map || this.stale) { this.loadMap(map); this.day = { ...this.level.def.look }; this.stale = false; }
+    if (this.level?.def.id !== map || this.stale || !this.day) { this.loadMap(map); this.day = { ...this.level.def.look }; this.stale = false; }
     const { def } = this.level;
     def.look = { ...this.day, ...(light && Object.fromEntries(LIGHT.filter((k) => LOOKS[light][k] !== undefined).map((k) => [k, LOOKS[light][k]]))) };
     // More moonlight where the player has to see what he is doing.

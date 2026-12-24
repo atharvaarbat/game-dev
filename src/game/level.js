@@ -4,9 +4,6 @@ import { Hangings } from './hangings.js';
 import { Koi } from './koi.js';
 import { Props } from './props.js';
 
-/** One grass tuft: two crossed cards that carry a picture of many blades, as flat xyz triangles. */
-const BLADES = [[1, 0], [0, 1]].flatMap(([x, z]) => [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 0], [0.5, 1], [-0.5, 1]].flatMap(([s, y]) => [s * x, y, s * z]));
-
 /** A map brought to life: its geometry on the GPU plus everything in it that moves. */
 export class Level {
   constructor(renderer, map, effects, wind) {
@@ -18,8 +15,9 @@ export class Level {
     effects.enter(this.world);
     this.fx = effects;
     this.ground = { static: true, mesh: renderer.level(this.world.mesh) };
-    this.reeds = renderer.instanced(BLADES, this.world.grass.reeds);
-    this.grass = [renderer.instanced(BLADES, this.world.grass.short), this.reeds];
+    renderer.plants.plant(this.world.plants);
+    renderer.tread.wipe();
+    this.copies = this.world.scatters.map(({ noShadow, ...batch }) => ({ static: true, noShadow, mesh: renderer.scatter(batch) }));
     this.props = new Props(renderer, this.world, effects);
     this.hangings = new Hangings(renderer, this.world.hangings, wind);
     this.koi = this.world.ponds.filter((p) => p.koi).map((p) => new Koi(renderer, p, effects));
@@ -28,7 +26,7 @@ export class Level {
   }
 
   dispose() {
-    for (const m of [this.ground.mesh, ...this.grass]) this.renderer.free(m);
+    for (const m of [this.ground.mesh, ...this.copies.map((c) => c.mesh)]) this.renderer.free(m);
     for (const part of [this.props, this.hangings, ...this.koi]) part.dispose();
   }
 
@@ -39,23 +37,20 @@ export class Level {
   }
 
   items() {
-    return [...this.props.items(), ...this.hangings.items(), ...this.koi.flatMap((k) => k.items())];
+    return [...this.copies, ...this.props.items(), ...this.hangings.items(), ...this.koi.flatMap((k) => k.items())];
   }
 
   /** Sword swing, or a blunt kick: cut reeds, knock props, swing whatever hangs. */
   slash(at, yaw, inArc, blunt = false) {
-    const r = this.world.grass.reeds;
     let cut = 0;
-    if (!blunt) for (let i = 0; i < r.length; i += 8) {
-      if (r[i + 3] < 0.4 || Math.abs(r[i + 1] - at[1]) > 1 || !inArc(r[i], r[i + 2], 2.2)) continue;
+    if (!blunt) for (const r of this.world.tall()) for (let i = 0; i < r.length; i += 8) {
+      if (r[i + 7] < 0.4 || Math.abs(r[i + 1] - at[1]) > 1 || !inArc(r[i], r[i + 2], 2.2)) continue;
       this.fx.chaff([r[i], r[i + 1], r[i + 2]]);
-      r[i + 3] = 0.16 + Math.random() * 0.14;
-      r[i + 7] = 0;
+      r[i + 7] = 0.16 + Math.random() * 0.14;
       cut++;
     }
     const tip = [at[0] + Math.sin(yaw) * 1.2, at[1] + 1, at[2] + Math.cos(yaw) * 1.2];
     if (cut) {
-      this.renderer.updateInstances(this.reeds, r, r.length / 8);
       this.fx.cue('cut', { pos: tip, count: cut });
     }
     this.props.slash(at, inArc);

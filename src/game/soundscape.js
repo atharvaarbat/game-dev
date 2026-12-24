@@ -212,8 +212,7 @@ export class Soundscape {
   }
 
   reedsNear([x, , z]) {
-    const r = this.world.grass.reeds;
-    for (let i = 0; i < r.length; i += 8) if (r[i + 3] > 0.5 && Math.abs(r[i] - x) < 0.6 && Math.abs(r[i + 2] - z) < 0.6) return true;
+    for (const r of this.world.tall()) for (let i = 0; i < r.length; i += 8) if (r[i + 7] > 0.5 && Math.abs(r[i] - x) < 0.6 && Math.abs(r[i + 2] - z) < 0.6) return true;
     return false;
   }
 

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import { MAT } from '../src/engine/materials.js';
-import { MeshBuilder, STRIDE, chunkMesh } from '../src/engine/mesh.js';
+import { LEAFY, MeshBuilder, STRIDE, chunkMesh } from '../src/engine/mesh.js';
 import { SURFACES } from '../src/engine/surfaces.js';
 import { LEAF, PHOTOS, SKIES } from '../src/engine/textures.js';
 import { LOOKS } from '../src/maps/format.js';
@@ -29,7 +29,7 @@ test('timber grain follows the longest side, also when the object is turned', ()
 test('leaf cards are drawn apart from solid things', () => {
   const mb = new MeshBuilder().paint(MAT.WOOD, [1, 1, 1]).box(1, 1, 1, 1, 2, 1).paint(MAT.FOLIAGE, [0, 1, 0]);
   mb.card(LEAF.grass, [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], [0, 1, 0]).box(1, 1, 1, 1, 1, 1);
-  const { chunks, data } = chunkMesh(mb.build()), leafy = chunks.filter((c) => c.leafy);
+  const { chunks, data } = chunkMesh(mb.build()), leafy = chunks.filter((c) => c.kind === LEAFY);
   assert.equal(leafy.length, 1);
   assert.equal(leafy[0].count, 6);
   const corners = [...Array(6)].map((_, i) => data[(leafy[0].first + i) * STRIDE + 9]);

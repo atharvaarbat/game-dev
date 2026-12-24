@@ -4,7 +4,7 @@
  * faster, something else is the limit (such as a capped display), so it is undone.
  */
 export class Governor {
-  constructor(renderer, steps = [1, 0.82, 0.66]) {
+  constructor(renderer, steps = [1, 0.82, 0.68, 0.56]) {
     this.renderer = renderer;
     this.steps = steps;
     this.level = 0;

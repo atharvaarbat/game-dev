@@ -39,7 +39,7 @@ export class Garments {
     this.passes = coarse ? 4 : ITERATIONS;
     this.cloths = cloth.map((spec) => {
       const sheet = new Sheet(spec.nu, spec.nv, spec.wrap, spec);
-      return { spec, sheet, data: new Float32Array(sheet.size), mesh: renderer.mesh(new Float32Array(0)), body: null };
+      return { spec, sheet, data: new Float32Array(sheet.size), mesh: renderer.mesh(new Float32Array(0), undefined, sheet.weave), body: null };
     });
     this.last = null;
   }
@@ -136,13 +136,14 @@ class Sheet {
     this.folds = Float32Array.from({ length: mu * mv }, (_, k) => folds((k % mu) / across, Math.floor(k / mu) / (mv - 1)));
     this.spanU = Int32Array.from({ length: mu * nv * 4 }, (_, k) => { const i = (k >> 2) % mu, j = Math.floor((k >> 2) / mu); return 3 * (j * nu + col(Math.floor(i / FINE) + (k & 3) - 1, nu)); });
     this.spanV = Int32Array.from({ length: mu * mv * 4 }, (_, k) => { const i = (k >> 2) % mu, j = Math.floor((k >> 2) / mu); return 3 * (clamp(Math.floor(j / FINE) + (k & 3) - 1, 0, nv - 1) * mu + i); });
-    const corners = [], colors = [];
+    const corners = [], colors = [], weave = [], WIDE = nu * 0.085, LONG = nv * 0.085;      // the particles hang about that far apart
     for (let j = 0; j + 1 < mv; j++)
       for (let i = 0; i < across; i++) {
         const n = (i + 1) % mu, c = color((i + 0.5) / across, (j + 0.5) / (mv - 1));
-        for (const k of [j * mu + i, j * mu + n, (j + 1) * mu + n, j * mu + i, (j + 1) * mu + n, (j + 1) * mu + i]) { corners.push(k * 3); colors.push(...(soft ? color((k % mu === 0 && i + 1 === mu ? mu : k % mu) / across, Math.floor(k / mu) / (mv - 1)) : c)); }
+        for (const k of [j * mu + i, j * mu + n, (j + 1) * mu + n, j * mu + i, (j + 1) * mu + n, (j + 1) * mu + i]) { weave.push(0.01 + ((k % mu === 0 && i + 1 === mu ? mu : k % mu) / across) * WIDE, 0.01 + (Math.floor(k / mu) / (mv - 1)) * LONG); corners.push(k * 3); colors.push(...(soft ? color((k % mu === 0 && i + 1 === mu ? mu : k % mu) / across, Math.floor(k / mu) / (mv - 1)) : c)); }
       }
     this.corners = Int32Array.from(corners);
+    this.weave = Float32Array.from(weave);
     this.colors = Float32Array.from(colors);
   }
 

@@ -1,5 +1,5 @@
 import { MAT } from './materials.js';
-import { add, cross, identity, mul, normalize, noise2, sub, transformDir } from './math.js';
+import { add, cross, dot, identity, mul, normalize, noise2, scale, sub, transformDir } from './math.js';
 
 /**
  * Floats per vertex: position 3, normal 3, color 3, material 1, sway 1.
@@ -7,6 +7,45 @@ import { add, cross, identity, mul, normalize, noise2, sub, transformDir } from 
  * foliage which leaf picture and which corner of it (1 + picture * 4 + corner), or 0 for plain color.
  */
 export const STRIDE = 11;
+
+/** Which program draws a triangle: solid things, leaf pictures with gaps, or water. */
+export const SOLID = 0, LEAFY = 1, WATER = 2;
+const kindOf = (code) => ((code & 31) === MAT.WATER ? WATER : code > 32 && ((code & 31) === MAT.FOLIAGE || (code & 31) === MAT.FIRE) ? LEAFY : SOLID);
+
+/** Sort a mesh by kind, for things drawn many times over. Returns the data and [first, count] for each kind. */
+export function sortKinds(data) {
+  const tri = STRIDE * 3, out = new Float32Array(data.length), ranges = [];
+  let at = 0;
+  for (const kind of [SOLID, LEAFY, WATER]) {
+    const first = at / STRIDE;
+    for (let i = 0; i < data.length; i += tri) if (kindOf(data[i + 9]) === kind) { out.set(data.subarray(i, i + tri), at); at += tri; }
+    ranges.push([first, at / STRIDE - first]);
+  }
+  return { data: out, ranges };
+}
+
+/** Sort instances (8 floats each, x y z first) into square cells on the ground, in place. Returns the cells. */
+export function cellInstances(list, size = 14, extent = () => 1) {
+  const groups = new Map();
+  for (let i = 0; i < list.length; i += 8) {
+    const key = `${Math.floor(list[i] / size)},${Math.floor(list[i + 2] / size)}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(i);
+  }
+  const from = list.slice(), cells = [];
+  let at = 0;
+  for (const members of groups.values()) {
+    const first = at / 8, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const i of members) {
+      const r = extent(from, i);
+      for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], from[i + k] - r); hi[k] = Math.max(hi[k], from[i + k] + r); }
+      list.set(from.subarray(i, i + 8), at);
+      at += 8;
+    }
+    cells.push({ first, count: members.length, center: lo.map((v, k) => (v + hi[k]) / 2), radius: Math.hypot(...lo.map((v, k) => hi[k] - v)) / 2 });
+  }
+  return cells;
+}
 
 /**
  * Group a big static mesh into square chunks on the ground plane, so the
@@ -17,15 +56,15 @@ export function chunkMesh(data, size = 8) {
   for (let i = 0; i < data.length; i += tri) {
     const x = (data[i] + data[i + STRIDE] + data[i + 2 * STRIDE]) / 3;
     const z = (data[i + 2] + data[i + STRIDE + 2] + data[i + 2 * STRIDE + 2]) / 3;
-    const leafy = data[i + 9] > 32 && (data[i + 9] & 31) === MAT.FOLIAGE;
-    const key = `${Math.floor(x / size)},${Math.floor(z / size)},${leafy}`;
+    const kind = kindOf(data[i + 9]);
+    const key = `${Math.floor(x / size)},${Math.floor(z / size)},${kind}`;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(i);
   }
   const out = new Float32Array(data.length), chunks = [];
   let at = 0;
   for (const tris of groups.values()) {
-    const leafy = data[tris[0] + 9] > 32 && (data[tris[0] + 9] & 31) === MAT.FOLIAGE, first = at / STRIDE, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    const kind = kindOf(data[tris[0] + 9]), first = at / STRIDE, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const i of tris) {
       out.set(data.subarray(i, i + tri), at);
       for (let v = 0; v < 3; v++)
@@ -37,7 +76,7 @@ export function chunkMesh(data, size = 8) {
       at += tri;
     }
     chunks.push({
-      first, count: tris.length * 3, leafy,
+      first, count: tris.length * 3, kind,
       center: lo.map((v, k) => (v + hi[k]) / 2),
       radius: Math.hypot(...lo.map((v, k) => hi[k] - v)) / 2 + 0.3,
     });
@@ -45,6 +84,8 @@ export function chunkMesh(data, size = 8) {
   return { data: out, chunks };
 }
 
+/** Materials cut or worked by hand, whose edges are never knife-sharp. */
+const WORN = new Set([MAT.WOOD, MAT.PLANKS, MAT.LACQUER, MAT.STONE, MAT.MASONRY]);
 /** Materials whose pattern has a direction. */
 const GRAINED = new Set([MAT.WOOD, MAT.PLANKS, MAT.LACQUER, MAT.BAMBOO, MAT.BARK]);
 
@@ -87,6 +128,15 @@ export class MeshBuilder {
     return this;
   }
 
+  /** Tongues of flame `h` high standing at the current origin: crossed cards whose shape the shader moves. */
+  flame(r, h, tongues = 3) {
+    for (let i = 0; i < tongues; i++) {
+      const a = (i / tongues) * Math.PI + 0.3, x = Math.cos(a) * r, z = Math.sin(a) * r;
+      this.card(i % 8, [[-x, 0, -z], [x, 0, z], [x, h, z], [-x, h, -z]], [0, 1, 0]);
+    }
+    return this;
+  }
+
   /** Run `fn` with an extra local transform applied. */
   at(matrix, fn) {
     const saved = this.m;
@@ -122,6 +172,7 @@ export class MeshBuilder {
 
   /** Axis-aligned box from its center and full size. */
   box(cx, cy, cz, sx, sy, sz) {
+    if (WORN.has(this.mat) && Math.min(sx, sy, sz) >= 0.09 && this.detail >= 1) return this.worn(cx, cy, cz, sx, sy, sz);
     const long = Math.max(sx, sz);
     this.along(long > sy * 1.2 ? (sx >= sz ? [1, 0, 0] : [0, 0, 1]) : [0, 1, 0], () => {
       const x0 = cx - sx / 2, x1 = cx + sx / 2, y0 = cy - sy / 2, y1 = cy + sy / 2, z0 = cz - sz / 2, z1 = cz + sz / 2;
@@ -131,6 +182,63 @@ export class MeshBuilder {
       this.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]);
       this.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]);
       this.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]);
+    });
+    return this;
+  }
+
+  /** Box with its edges taken off, so that they catch the light. Flat faces keep their size and place. */
+  worn(cx, cy, cz, sx, sy, sz) {
+    const c = Math.min(0.022, Math.min(sx, sy, sz) * 0.09), h = [sx / 2, sy / 2, sz / 2], at = (p) => [cx + p[0], cy + p[1], cz + p[2]], long = Math.max(sx, sz);
+    this.along(long > sy * 1.2 ? (sx >= sz ? [1, 0, 0] : [0, 0, 1]) : [0, 1, 0], () => {
+      for (let a = 0; a < 3; a++) for (const s of [-1, 1]) {
+        const u = (a + 1) % 3, v = (a + 2) % 3, n = [0, 0, 0], point = (i, j) => { const p = [0, 0, 0]; p[a] = s * h[a]; p[u] = i * (h[u] - c); p[v] = j * (h[v] - c); return at(p); };
+        n[a] = s;
+        const q = s > 0 ? [[-1, -1], [1, -1], [1, 1], [-1, 1]] : [[-1, 1], [1, 1], [1, -1], [-1, -1]];
+        const [e, f, g, k] = q.map(([i, j]) => point(i, j));
+        this.tri(e, f, g, n); this.tri(e, g, k, n);
+        // The edge between this face and the next one round, shared out so that each is made once.
+        for (const t of [-1, 1]) {
+          const m = [0, 0, 0]; m[a] = s; m[u] = t;
+          const edge = (first, j) => { const p = [0, 0, 0]; p[a] = s * (h[a] - (first ? 0 : c)); p[u] = t * (h[u] - (first ? c : 0)); p[v] = j * (h[v] - c); return at(p); };
+          const [w, x, y, z] = [edge(true, -1), edge(true, 1), edge(false, 1), edge(false, -1)], o = normalize(m);
+          if (s * t > 0) { this.tri(w, z, y, o); this.tri(w, y, x, o); } else { this.tri(w, x, y, o); this.tri(w, y, z, o); }
+        }
+      }
+      for (const i of [-1, 1]) for (const j of [-1, 1]) for (const k of [-1, 1]) {
+        const p = [[i * h[0], j * (h[1] - c), k * (h[2] - c)], [i * (h[0] - c), j * h[1], k * (h[2] - c)], [i * (h[0] - c), j * (h[1] - c), k * h[2]]].map(at);
+        this.tri(...(i * j * k > 0 ? p : [p[0], p[2], p[1]]), normalize([i, j, k]));
+      }
+    });
+    return this;
+  }
+
+  /**
+   * A round thing that bends: a branch, a root, a rope. `points` are joined by a smooth curve and `radii` gives the
+   * thickness at each. `lump` makes it knobbly. One skin from end to end, so it never shows an elbow.
+   */
+  sweep(points, radii, sides = 7, { fine = 2, lump = 0, seed = 0 } = {}) {
+    const n = points.length, get = (list, i) => list[Math.max(0, Math.min(n - 1, i))], rings = [];
+    const bend = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+    for (let i = 0; i + 1 < n; i++) for (let k = 0; k < fine; k++) {
+      const t = k / fine, q = [-1, 0, 1, 2].map((o) => get(points, i + o));
+      rings.push({ p: [0, 1, 2].map((x) => bend(q[0][x], q[1][x], q[2][x], q[3][x], t)), r: get(radii, i) + (get(radii, i + 1) - get(radii, i)) * t });
+    }
+    rings.push({ p: points[n - 1], r: radii[n - 1] });
+    let side = null, last = null;
+    rings.forEach((ring, i) => {
+      const d = normalize(sub(rings[Math.min(i + 1, rings.length - 1)].p, rings[Math.max(i - 1, 0)].p));
+      // Carry the last ring's direction along, or the skin would twist.
+      side = side ? normalize(sub(side, scale(d, dot(side, d)))) : normalize(cross(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]));
+      const up = cross(d, side), verts = [];
+      for (let k = 0; k <= sides; k++) {
+        const a = (k / sides) * Math.PI * 2, o = add(scale(side, Math.cos(a)), scale(up, Math.sin(a)));
+        const r = ring.r * (1 + lump * (noise2(Math.cos(a) * 1.4 + seed, i * 0.55 + Math.sin(a) * 1.4) - 0.5));
+        verts.push([add(ring.p, scale(o, r)), o]);
+      }
+      if (last) this.along(d, () => {
+        for (let k = 0; k < sides; k++) for (const [p, o] of [last[k], last[k + 1], verts[k + 1], last[k], verts[k + 1], verts[k]]) this.vert(p, o);
+      });
+      last = verts;
     });
     return this;
   }

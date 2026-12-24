@@ -12,9 +12,10 @@ import { Stage } from '../src/game/story/stage.js';
 import { Physics } from '../src/engine/physics.js';
 import { buildMap } from '../src/maps/build.js';
 import { STORY_MAPS, findMap } from '../src/maps/index.js';
+import { plantsBetween } from './helpers/plants.js';
+import { renderer } from './helpers/renderer.js';
 
 const DT = 1 / 60;
-const renderer = { mesh: () => ({}), updateMesh() {}, instanced: () => ({}), updateInstances() {}, level: () => ({}), free() {}, resetShadows() {} };
 /** The whole stage without a browser: real maps, people, physics and fights; words go into a list. */
 async function theatre() {
   let level = null;
@@ -25,7 +26,7 @@ async function theatre() {
   s.hero.p.onSlash = (at, yaw, move) => s.struck(at, yaw, move);
   await s.prepare(episode.people);
   const frame = (move = [0, 0], run = true) => { const dt = DT * (s.freeze > 0 ? 0.06 : s.pace); for (let i = 0; i < 2; i++) s.step(dt / 2, move, run); s.update(dt, DT); };
-  return { s, said, saved, frame };
+  return { s, said, saved, frame, get level() { return level; } };
 }
 const to = (a, x, z) => { const dx = x - a[0], dz = z - a[2], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
 
@@ -137,6 +138,10 @@ test('every shot is clear: no lens in a wall, nothing solid in the way, no face 
       const wall = [...ph.near(x, z, 0.1)].find((c) => c.tag && c.reach > 0.25 && c.y1 > y && c.y0 < y && Physics.footprint(c, x, z).d < 0.05);
       if (wall) { bad.push(`${name}: something ${wall.tag} is in the way ${k.toFixed(1)} m out`); break; }
     }
+    // A blade of grass across a corner is fine; leaves over most of the subject are not.
+    const lift = Math.max(0, ph.groundHeight(at[0], at[2]) + 0.7 - at[1]);        // aimed at somebody's feet: look at his knees
+    const side = [dir[2], 0, -dir[0]], short = (l - 0.7) / l, looks = [[0, 0], [0.35, 0], [-0.35, 0], [0, 0.3], [0, -0.3]].map(([x, y]) => plantsBetween(t.level.world.plants, eye, eye.map((v, i) => v + (d[i] + side[i] * x + (i === 1 ? y + lift : 0)) * short)));
+    if (looks.filter((h) => h.length).length >= 3) bad.push(`${name}: hidden by ${[...new Set(looks.flat())]}`);
     for (const a of [s.hero, ...s.people.values()]) {
       if (!a.visible) continue;
       const tall = a.p.size * (1.55 + (a.p.shown?.hip[1] ?? 0)), h = [a.pos[0] - eye[0], a.pos[1] + tall - eye[1], a.pos[2] - eye[2]], away = Math.hypot(...h), cos = h.reduce((n, v, i) => n + v * dir[i], 0) / away;
@@ -207,4 +212,11 @@ test('the title screen looks at the grave field', async () => {
   for (let i = 0; i < 30; i++) frame();
   const { eye, target, fov } = s.current();
   assert.ok([...eye, ...target, fov].every(Number.isFinite), `${eye} -> ${target}`);
+});
+test('the story can start on its own map, when someone was already walking there', async () => {
+  const { s, frame } = await theatre();
+  s.loadMap('rivertown');
+  s.backdrop();
+  frame();
+  assert.equal(s.level.def.id, 'rivertown');
 });

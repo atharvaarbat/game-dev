@@ -1,7 +1,8 @@
 import { LEAF } from '../engine/textures.js';
 import { MAT } from '../engine/materials.js';
 import { mul, rotX, rotY, rotZ, translation } from '../engine/math.js';
-import { growBush, growTree } from '../game/flora.js';
+import { growWillow, leafColor } from '../game/flora.js';
+import { chooseBush, chooseTree } from './vegetation.js';
 import { LAMP, WINDOW, arch, bannerCloth, bar, barrel, boulder, bracket, curtainCloths, gableRoof, hipRoof, railing, spray, strawRope } from './parts.js';
 
 /**
@@ -474,6 +475,7 @@ export const CATALOG = {
       for (const i of range(9)) { const a = i * 2.4, r = 0.08 + i * 0.04; mb.paint(MAT.FIRE, [0.9, 0.28 + (i % 3) * 0.1, 0.06]).blob([Math.cos(a) * r, 0.12, Math.sin(a) * r], 0.05, 0.03, 0.05, 0.3, i, 5); }
       mb.paint(MAT.BARK, tint(C.wood, 0.6));
       for (const i of range(5)) { const a = i * 1.257; mb.beam([Math.cos(a) * 0.55, 0, Math.sin(a) * 0.55], [-Math.cos(a) * 0.1, 0.6, -Math.sin(a) * 0.1], 0.08); }
+      mb.paint(MAT.FIRE, [1, 0.6, 0.2]).at(translation(0, 0.10, 0), () => mb.flame(0.46, 1.15, 4));
       k.post(0, 0, 0.98, -1, 0.24); k.post(0, 0, 0.75, -1, 0.7);
       k.light([0, 1.0, 0], 12, [5.5, 2.2, 0.6], 0.3, 0.07);
       k.fire([0, 0.35, 0]);
@@ -496,8 +498,12 @@ export const CATALOG = {
     group: 'Nature', size: (o) => box((o.h ?? 6) * 0.3),
     /** kind: maple | oak | sakura | willow | pine | fir | dead. h: height. */
     build(k, { kind = 'oak', h = 6 }) {
-      k.canopy(growTree(k.mb, k.rand, 0, 0, 0, h, kind));
-      k.post(0, 0, kind === 'fir' ? 0.12 + h * 0.02 : 0.30 + h * 0.034, -1, 4);
+      if (kind === 'willow') { k.canopy(growWillow(k.mb, k.rand, 0, 0, 0, h)); k.post(0, 0, 0.30 + h * 0.034, -1, 4); return; }
+      const { name, size, trunk, crown } = chooseTree(kind, h, k.rand);
+      k.plant(name, 0, -0.05, 0, size, k.rand() * 6.283, 0.88 + k.rand() * 0.24, 0.94 + k.rand() * 0.14);
+      k.canopy({ x: 0, z: 0, y: h * 0.7, r: crown, leaf: leafColor(kind) ?? [0.2, 0.3, 0.1], sheds: kind === 'sakura' ? 2.2 : leafColor(kind) ? 1 : 0 });
+      k.mb.paint(MAT.BARK, k.C.wood);                    // what the collider sounds like when struck
+      k.post(0, 0, trunk + 0.05, -1, 4);
     },
   },
   bamboo: {
@@ -527,7 +533,7 @@ export const CATALOG = {
     group: 'Nature', size: (o) => box((o.r ?? 0.8) * 1.8), water: true,
     build(k, { r = 0.8 }) {
       const { mb, C, rand } = k;
-      boulder(mb.paint(MAT.STONE, tint(C.stone, 0.85 + rand() * 0.25)), rand, [0, r * 0.2, 0], r, r * 0.85, r * 0.88, 16);
+      boulder(mb.paint(MAT.STONE, tint(C.stone, 0.85 + rand() * 0.25)), rand, [0, r * 0.2, 0], r, r * 0.85, r * 0.88, 26);
       // Broken-off pieces lie around its foot.
       for (const i of range(3)) {
         const a = rand() * 6.283, s = r * (0.16 + rand() * 0.24);
@@ -540,16 +546,20 @@ export const CATALOG = {
     group: 'Nature', size: (o) => box((o.r ?? 0.6) * 1.7), open: true,
     /** r: radius. flower: 'none' | 'pink' | 'white' | 'red' | 'gold'. */
     build(k, { r = 0.6, flower = 'none' }) {
-      growBush(k.mb, k.rand, r, k.C.leaf.map((v, i) => v * 0.45 + [0.15, 0.28, 0.10][i]), { pink: [0.98, 0.46, 0.62], white: [0.95, 0.94, 0.88], red: [0.86, 0.16, 0.16], gold: [0.98, 0.76, 0.24] }[flower]);
+      const { name, size, h } = chooseBush(r, k.rand), petal = { pink: [0.98, 0.46, 0.62], white: [0.95, 0.94, 0.88], red: [0.86, 0.16, 0.16], gold: [0.98, 0.76, 0.24] }[flower];
+      k.plant(name, 0, -0.03, 0, size, k.rand() * 6.283, 0.85 + k.rand() * 0.3);
+      // In bloom: single flowers all over the outside, more of them near the top.
+      if (petal) for (const i of range(26)) {
+        const a = i * 2.4, t = 0.35 + 0.62 * k.rand(), w = r * (1.05 - 0.55 * t) * (0.7 + k.rand() * 0.35), c = [Math.cos(a) * w, h * t, Math.sin(a) * w], b = 0.8 + k.rand() * 0.35;
+        k.mb.paint(MAT.CLOTH, tint(petal, b), 0.05);
+        spray(k.mb, k.rand, c, 6, 0.07, tint(petal, b), { droop: 0.3, wide: 0.022, rise: 0.8 });
+      }
     },
   },
   fern: {
     group: 'Nature', size: () => box(0.8), open: true,
     build(k, { r = 0.7 }) {
-      const { mb, rand } = k;
-      mb.paint(MAT.FOLIAGE, [0.24, 0.40, 0.16], 0.05);
-      spray(mb, rand, [0, 0.04, 0], 13, r, [0.26, 0.44, 0.17], { droop: 0.75, wide: 0.10, rise: 1.5 });
-      spray(mb, rand, [0, 0.04, 0], 8, r * 0.6, [0.34, 0.52, 0.20], { droop: 0.5, wide: 0.08, rise: 2.2 });
+      k.plant(`fern_${'abcd'[Math.floor(k.rand() * 4)]}`, 0, -0.02, 0, r * 2, k.rand() * 6.283, 0.85 + k.rand() * 0.3);
     },
   },
   log: {

@@ -1,6 +1,5 @@
 import { MATERIALS, MAT } from './materials.js';
 import { MAX_GLYPHS } from './glyphs.js';
-import { LEAF } from './textures.js';
 
 export const MAX_LIGHTS = 12;
 export const MAX_RIPPLES = 8;
@@ -75,7 +74,7 @@ float lampHalo(vec3 toLamp, vec3 dir, float reach) {
 }
 `;
 
-const WIND = `
+export const WIND = `
 uniform float uTime, uGust;
 vec3 wind(vec3 p) {
   float gust = sin(p.x * 0.35 + p.z * 0.22 - uTime * 1.1) * 0.6 + 0.6;
@@ -91,6 +90,10 @@ layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNormal;
 layout(location=2) in vec3 aColor;
 layout(location=3) in vec2 aMatSway;
+// Where this copy stands: xyz and size; cos and sin of its turn, brightness, height. Things drawn once leave these at rest.
+layout(location=4) in vec4 aPlace;
+layout(location=5) in vec4 aTurn;
+layout(location=6) in vec2 aWeave;       // place on the bolt of cloth, in metres; 0 for everything else
 invariant gl_Position;                 // the depth pass and the lit pass must agree to the last bit
 uniform mat4 uViewProj, uModel;
 ${WIND}
@@ -98,55 +101,25 @@ out vec3 vPos, vLocal, vNormal, vTurn, vColor;
 out vec2 vUv;
 flat out ivec2 vKind;                    // material, and which way its grain runs or which leaf picture it shows
 void main() {
-  vec4 p = uModel * vec4(aPos, 1.0);
+  vec3 own = aPos * vec3(1.0, aTurn.w, 1.0) * aPlace.w, face = aNormal;
+  own = vec3(aTurn.x * own.x + aTurn.y * own.z, own.y, aTurn.x * own.z - aTurn.y * own.x) + aPlace.xyz;
+  face.xz = vec2(aTurn.x * face.x + aTurn.y * face.z, aTurn.x * face.z - aTurn.y * face.x);
+  vec4 p = uModel * vec4(own, 1.0);
   if (aMatSway.y > 0.0) p.xyz += wind(p.xyz) * aMatSway.y;
   vPos = p.xyz;
-  vLocal = aPos;
-  vTurn = aNormal;                       // the normal before the object was turned: patterns go by it
-  vNormal = mat3(uModel) * aNormal;
-  vColor = aColor;
+  vLocal = own;
+  vTurn = face;                          // the normal before the object was turned: patterns go by it
+  vNormal = mat3(uModel) * face;
+  vColor = aColor * aTurn.z;
   int code = int(aMatSway.x + 0.5), extra = code >> 5;
   vKind = ivec2(code & 31, extra);
-  vUv = vec2(0.0);
-  if (vKind.x == ${MAT.FOLIAGE}) {
+  vUv = aWeave;
+  if (vKind.x == ${MAT.FOLIAGE} || (vKind.x == ${MAT.FIRE} && extra > 0)) {
     vKind.y = extra > 0 ? (extra - 1) >> 2 : -1;
     int corner = (extra - 1) & 3;
     vUv = vec2(corner == 1 || corner == 2, corner >= 2);
   }
   gl_Position = uViewProj * p;
-}`;
-
-/** Instanced grass and reeds: iBlade = xyz + height, iLook = rotation, width, tint, ripe. */
-export const GRASS_VS = `${HEAD}
-layout(location=0) in vec3 aPos;
-layout(location=4) in vec4 iBlade;
-layout(location=5) in vec4 iLook;
-uniform mat4 uViewProj;
-uniform vec3 uHero, uBladeA, uBladeB, uRipe;
-${WIND}
-out vec3 vPos, vLocal, vNormal, vTurn, vColor;
-out vec2 vUv;
-flat out ivec2 vKind;
-void main() {
-  float c = cos(iLook.x), s = sin(iLook.x), h = iBlade.w * 1.12, wide = iLook.y * (0.16 + 0.62 * iBlade.w);
-  vec3 q = vec3(aPos.x * wide, aPos.y * h, aPos.z * wide) * vec3(0.55 + 0.45 * aPos.y, 1.0, 0.55 + 0.45 * aPos.y);
-  vec3 p = iBlade.xyz + vec3(c * q.x + s * q.z, q.y, -s * q.x + c * q.z);
-  float bend = aPos.y * aPos.y * h;
-  p += wind(iBlade.xyz) * bend * 0.35;
-  vec2 away = iBlade.xz - uHero.xz;
-  float d = length(away);
-  float push = smoothstep(1.1, 0.1, d) * step(abs(uHero.y - iBlade.y), 1.0);
-  p.xz += away / max(d, 0.05) * push * bend * 0.9;
-  p.y -= push * bend * 0.45;
-  vPos = p;
-  vLocal = p;
-  vNormal = normalize(vec3(s * 0.35, 1.0, c * 0.35));
-  vColor = mix(uBladeA, uBladeB, iLook.z) * (0.35 + 0.9 * aPos.y);
-  vColor = mix(vColor, uRipe, iLook.w * smoothstep(0.6, 0.9, aPos.y));
-  vTurn = vNormal;
-  vUv = vec2(aPos.x + aPos.z + 0.5, aPos.y);
-  vKind = ivec2(${MAT.GRASS}, ${LEAF.grass});
-  gl_Position = uViewProj * vec4(p, 1.0);
 }`;
 
 /** Camera-facing particle quads: iPart = xyz + size, iTint = rgb + material. */
@@ -410,13 +383,18 @@ vec3 smooth_(vec2 at) {
   float nw = dot(textureLod(uColor, uv + vec2(-1.0, 1.0) * px, 0.0).rgb, L), ne = dot(textureLod(uColor, uv + px, 0.0).rgb, L);
   float sw = dot(textureLod(uColor, uv - px, 0.0).rgb, L), se = dot(textureLod(uColor, uv + vec2(1.0, -1.0) * px, 0.0).rgb, L), m = dot(mid, L);
   float lo = min(m, min(min(nw, ne), min(sw, se))), hi = max(m, max(max(nw, ne), max(sw, se)));
+  // Points and hairlines that stand out from everything round them: melt them in. There is no edge to follow.
+  vec3 round_ = 0.25 * (textureLod(uColor, uv + vec2(px.x, 0.0), 0.0).rgb + textureLod(uColor, uv - vec2(px.x, 0.0), 0.0).rgb + textureLod(uColor, uv + vec2(0.0, px.y), 0.0).rgb + textureLod(uColor, uv - vec2(0.0, px.y), 0.0).rgb);
   if (hi - lo < max(0.03, hi * 0.10)) return mid;
-  vec2 d = vec2((sw + se) - (nw + ne), (nw + sw) - (ne + se));
+  float stray = clamp(abs(dot(round_, L) * 0.67 + (nw + ne + sw + se) * 0.0825 - m) / (hi - lo), 0.0, 1.0);
+  stray = smoothstep(0.12, 0.85, stray) * 0.75;
+  // Along the edge, not across it: at right angles to the way brightness changes.
+  vec2 d = vec2((sw + se) - (nw + ne), (ne + se) - (nw + sw));
   d = clamp(d / (min(abs(d.x), abs(d.y)) + max((nw + ne + sw + se) * 0.03, 0.008)), -8.0, 8.0) * px;
   vec3 a = 0.5 * (textureLod(uColor, uv - d / 6.0, 0.0).rgb + textureLod(uColor, uv + d / 6.0, 0.0).rgb);
   vec3 b = a * 0.5 + 0.25 * (textureLod(uColor, uv - d * 0.5, 0.0).rgb + textureLod(uColor, uv + d * 0.5, 0.0).rgb);
   float l = dot(b, L);
-  return l < lo || l > hi ? a : b;
+  return mix(l < lo || l > hi ? a : b, round_, stray);
 }
 
 void main() {

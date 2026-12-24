@@ -49,7 +49,7 @@ export function scatterLitter(def, terrain, objects) {
         const a = rand() * 6.283, d = h * 0.46 * Math.sqrt(rand()) + 0.3, x = o.x + Math.cos(a) * d, z = o.z + Math.sin(a) * d;
         if (terrain.shore(x, z) < 0.25 || !free(x, z, 0.05)) continue;
         // Tilted, never quite flat: flat ones would flicker where they overlap.
-        const y = top(x, z) + 0.07, b = rand() * 6.283, s = 0.055 + rand() * 0.06, c = Math.cos(b) * s, e = Math.sin(b) * s, lift = 0.02 + rand() * 0.03;
+        const y = top(x, z) + 0.035, b = rand() * 6.283, s = 0.030 + rand() * 0.035, c = Math.cos(b) * s, e = Math.sin(b) * s, lift = 0.006 + rand() * 0.014;
         mb.paint(MAT.FOLIAGE, shade(leaf, 0.55, 0.6)).quad([x - c, y - lift, z - e], [x + e * 0.6, y, z - c * 0.6], [x + c, y + lift, z + e], [x - e * 0.6, y, z + c * 0.6]);
       }
       if (!snow && o.kind !== 'dead' && rand() < 0.22) for (let i = 0; i < 4; i++) {
@@ -58,12 +58,6 @@ export function scatterLitter(def, terrain, objects) {
         mb.paint(MAT.CLOTH, shade([0.72, 0.34, 0.20], 0.8, 0.4)).blob([x, y + 0.14 * s, z], 0.085 * s, 0.045 * s, 0.085 * s, 0, 0, 6);
       }
     }
-    if (snow || !['tree', 'rock', 'log'].includes(o.type) || o.kind === 'fir' || rand() > 0.5) continue;
-    const a = rand() * 6.283, d = o.type === 'rock' ? (o.r ?? 0.8) + 0.12 : 0.75, x = o.x + Math.cos(a) * d, z = o.z + Math.sin(a) * d;
-    if (terrain.shore(x, z) < 0.3 || terrain.pathGap(x, z) < 0.3) continue;
-    const green = def.look.base === 'haunted' ? [0.20, 0.36, 0.24] : [0.26, 0.42, 0.17], y = top(x, z) + 0.03;
-    mb.paint(MAT.FOLIAGE, green, 0.05);
-    spray(mb, rand, [x, y, z], 11, 0.55, green, { droop: 0.75, wide: 0.08, rise: 1.4 });
   }
 
   const bloom = BLOOMS[def.look.base];

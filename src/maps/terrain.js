@@ -84,6 +84,18 @@ export function makeTerrain(def, flats = []) {
   const onFloor = (x, z) => def.floors.some((f) => Math.abs(x - f.x) < f.w / 2 && Math.abs(z - f.z) < f.d / 2);
   return {
     height, slope, shore, rivers, paths, onFloor,
+    /** Which way and how fast the water runs, along the middle line of the nearest river. */
+    flow(x, z) {
+      let best = null, near = Infinity;
+      for (const r of rivers) if (!r.still) for (let i = 1; i < r.line.length; i++) {
+        const [ax, az] = r.line[i - 1], [bx, bz] = r.line[i], d = Math.hypot(x - (ax + bx) / 2, z - (az + bz) / 2);
+        if (d < near) { near = d; best = [bx - ax, bz - az, r.width]; }
+      }
+      if (!best || near > best[2] * 0.75) return [0, 0];
+      // Fastest in the middle, slack along the banks.
+      const l = Math.hypot(best[0], best[1]) || 1, v = 0.55 * Math.max(0.12, 1 - (near / (best[2] * 0.55)) ** 2);
+      return [(best[0] / l) * v, (best[1] / l) * v];
+    },
     water: (x, z) => (shore(x, z) < 1.2 ? WATER_Y : -Infinity),
     /** Ground or paved floor, whichever is on top. */
     surface: (x, z) => (onFloor(x, z) ? Math.max(FLOOR_TOP, height(x, z)) : height(x, z)),

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { Effects } from '../src/game/effects.js';
 import { Level } from '../src/game/level.js';
 import { LIBRARY, STORY_MAPS } from '../src/maps/index.js';
+import { renderer } from './helpers/renderer.js';
 
-const renderer = { mesh: () => ({}), updateMesh() {}, instanced: () => ({}), updateInstances() {}, level: () => ({}), free() {}, resetShadows() {} };
 for (const map of [...LIBRARY, ...STORY_MAPS]) test(`${map.id}: crates and jars stay where they were put`, () => {
   const { physics, props } = new Level(renderer, map, new Effects(renderer), () => [0, 0]);
   const start = physics.bodies.map((b) => ({ b, at: [...b.pos] }));

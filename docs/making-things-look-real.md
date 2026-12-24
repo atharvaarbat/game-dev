@@ -8,7 +8,7 @@ Judge the result in **Plain 3D** (map menu, or V), never through a filter.
   the color only says how pale or dark, and which hue. Real colors are dull: pure hues look like plastic.
 - `box`, `bar` and `beam` lay wood grain along their longest side by themselves. For other shapes: `mb.along(direction, fn)`.
 - Pots, bells and lamps: `mb.turned(profile)` rounds the outline. `mb.hooped(profile)` is a paper lantern.
-- Leaves: `mb.card(LEAF.maple, corners, normal)`, one twig per card. `growTree` and `growBush` do it for you.
+- Leaves made by hand: `mb.card(LEAF.maple, corners, normal)`, one twig per card. Only willows and bamboo still are.
 - Two faces in one plane flicker as soon as their grain differs. `tests/flicker.test.js` finds them.
 
 ## Making it solid
@@ -19,10 +19,31 @@ Judge the result in **Plain 3D** (map menu, or V), never through a filter.
   that sways are soft on purpose.
 - People in scenes follow their routes blindly: `tests/episode.test.js` checks that no route leads through a thing or a person.
 
+## Many of one thing
+- Hundreds of copies go through `world.scatters` (`src/maps/cover.js`): model it a few times, list the places, and
+  `Renderer.scatter` draws them as instances, plainer from afar and not at all when out of view. Stones, sticks and
+  fallen leaves work this way.
+- Branches, roots and ropes: `mb.sweep(points, radii)`, one skin without elbows. Boxes of wood and stone get worn edges by themselves.
+- Fire: `mb.paint(MAT.FIRE, color)` then `mb.flame(width, height)`.
+
+## Trees, bushes and grass
+- They are scanned models from Poly Haven. A map only lists places: `src/maps/vegetation.js` decides which plant grows where, and
+  objects add their own with `k.plant`. `look.hills` picks the trees on the hills, or `false` for none. `look.plants` tints them all.
+- Each has three versions: full, plain, and a picture on two crossed cards. `KINDS` in `src/engine/plants.js` says how far each
+  reaches, how much it sways and how much it bends. Shorter reaches are the first thing to try when a map is slow.
+- Everyone who walks presses the grass down (`src/engine/tread.js`). It rises again within about 14 seconds.
+- To add one: download it as glTF at 1k, add it to `tools/bake-plants.mjs`, run its job and then `merge`, name it in
+  `vegetation.js`, and credit it in `plants/CREDITS.md`. `tests/plants.test.js` checks weight, trunks and places.
+- In a vertex shader, read shadow maps with `texture()`, never `textureLod()`: Direct3D refuses it, and the browser then turns
+  off the page's graphics altogether.
+- `tests/episode.test.js` also checks that no plant hides what a shot is about.
+
 ## Setting up a map
 - `look.photo`: 'day', 'dusk' or 'rain'. The photographed sky takes on the color of `look.sky` and turns so that its sun
   stands where `look.dir` says the light comes from. Rain brings its own clouds.
 - `look.exposure`: brighter or darker development. Change this before touching the lamps.
+- `look.bloom` (0.16) is how strong the glow round bright things is, `look.bloomFrom` (1.0) how bright a thing must be to glow.
+- Rivers flow along the order of their points. `still: true` makes a lake.
 - Wet ground, puddles and their reflections follow the weather. Lamps placed near puddles give the best pictures.
 
 ## Where it lives
@@ -31,6 +52,10 @@ Judge the result in **Plain 3D** (map menu, or V), never through a filter.
 | `src/engine/surfaces.js` | How every material looks, and the light from the sky |
 | `src/engine/scene.js` | Light: sun, lamps, shadows, highlights, air |
 | `src/engine/finish.js` | Contact shade, reflections, film-like development |
+| `src/engine/bloom.js` | The glow round lamps, fire and the sun |
+| `src/engine/water.js` | Ponds and rivers: bent light, depth, mirror, foam, rain rings |
+| `src/engine/plants.js`, `src/engine/tread.js` | Drawing plants, and how they give way to feet |
+| `src/maps/vegetation.js` | What grows where |
 | `src/engine/textures.js` | List of photos and skies |
 | `tools/bake-textures.py` | Turns a downloaded photo into a texture |
 
@@ -38,5 +63,8 @@ To add a photo: put it in the table of the bake script, run it, add its name to 
 and credit it in `textures/CREDITS.md`.
 
 ## What it costs
-About 23 ms a frame at 1600x1000 on a laptop's built-in graphics, 16 ms at the lower sharpness the game falls back to.
+Measured in Plain 3D on a laptop, camera down in the grass: 30 to 37 ms a frame at 1600x1000, 21 to 25 ms at the lower
+sharpness the game falls back to by itself, and 15 to 21 ms in a window of 580x960 (10 to 16 ms in the painted style).
+In the deepest grass, plants are about 10 ms of the large picture. A blade's lamp light and shadow are worked out at its
+corners, not at every pixel. A depth pass before the plants was tried and did not pay.
 Texture lookups on the ground are the biggest part: `spread()` and `earth()` skip every photo that would not show.

@@ -96,12 +96,20 @@ export function project(m, p) {
 }
 
 /** True when a sphere touches the view volume of a view-projection matrix. */
+const frustums = new WeakMap();
 export function sphereVisible(m, c, r) {
-  for (let axis = 0; axis < 3; axis++)
-    for (const s of [1, -1]) {
-      const a = m[3] + s * m[axis], b = m[7] + s * m[4 + axis], d = m[11] + s * m[8 + axis], w = m[15] + s * m[12 + axis];
-      if (a * c[0] + b * c[1] + d * c[2] + w < -r * Math.hypot(a, b, d)) return false;
+  // Asked thousands of times a frame with the same few matrices, so their six planes are worked out once.
+  let p = frustums.get(m);
+  if (!p) {
+    p = new Float64Array(24);
+    for (let i = 0; i < 6; i++) {
+      const k = i >> 1, s = i & 1 ? -1 : 1, a = m[3] + s * m[k], b = m[7] + s * m[4 + k], d = m[11] + s * m[8 + k], l = Math.sqrt(a * a + b * b + d * d) || 1;
+      p[i * 4] = a / l; p[i * 4 + 1] = b / l; p[i * 4 + 2] = d / l; p[i * 4 + 3] = (m[15] + s * m[12 + k]) / l;
     }
+    frustums.set(m, p);
+  }
+  const x = c[0], y = c[1], z = c[2];
+  for (let i = 0; i < 24; i += 4) if (p[i] * x + p[i + 1] * y + p[i + 2] * z + p[i + 3] < -r) return false;
   return true;
 }
 

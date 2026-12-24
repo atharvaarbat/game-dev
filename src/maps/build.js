@@ -9,7 +9,8 @@ import { scatterLitter, wear } from './litter.js';
 import { exitObjects, plotOf, resolveObjects } from './layout.js';
 import { COLORS, spray } from './parts.js';
 import { MARGIN, WATER_Y, makeTerrain } from './terrain.js';
-import { plantWoods } from './woods.js';
+import { groundCover } from './cover.js';
+import { Beds, plantGround, plantHills, plantWoods } from './vegetation.js';
 
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 
@@ -27,7 +28,7 @@ function buildPiece(o, terrain, C, seed) {
   if (cache.has(key)) return cache.get(key);
 
   const m = mul(translation(o.x, y, o.z), rotY(turn)), W = (p) => transformPoint(m, p);
-  const piece = { boxes: [], posts: [], lights: [], fires: [], ropes: [], cloths: [], props: [], canopies: [] };
+  const piece = { boxes: [], posts: [], lights: [], fires: [], ropes: [], cloths: [], props: [], canopies: [], plants: [] };
   const mb = new MeshBuilder(), rand = rng(hash(JSON.stringify(o)) + seed);
   mb.m = m;
   const k = {
@@ -52,6 +53,8 @@ function buildPiece(o, terrain, C, seed) {
     rope: (r) => piece.ropes.push({ ...r, a: W(r.a), b: r.b && W(r.b) }),
     cloth: (c) => piece.cloths.push({ ...c, corner: W(c.corner), across: transformDir(m, c.across), down: transformDir(m, c.down) }),
     prop: (p) => piece.props.push({ ...p, x: o.x, z: o.z, turn }),
+    /** A scanned plant from vegetation.js, `size` times its own size, turned by `yaw`. */
+    plant: (name, x, y_, z, size, yaw = 0, shade = 1, tall = 1) => piece.plants.push([name, ...W([x, y_, z]), size, turn + yaw, shade, tall]),
     canopy: (c) => { const p = W([c.x, c.y, c.z]); piece.canopies.push({ ...c, x: p[0], y: p[1], z: p[2] }); },
   };
   entry.build(k, o);
@@ -85,7 +88,12 @@ export function buildMap(source) {
 
   for (const f of def.floors) physics.addBox(f.x, 0, f.z, f.w, 0.14, f.d).tag = 'stone';
 
-  const meshes = [groundMesh, ...plantWoods(def, countryside(def, terrain))];
+  const meshes = [groundMesh], land = countryside(def, terrain);
+  world.scatters = groundCover(def, terrain, all);
+  const beds = new Beds();
+  plantWoods(beds, def, land);
+  plantHills(beds, def, land);
+  plantGround(beds, def, terrain, all);
   for (const o of all) {
     const p = buildPiece(o, terrain, C, def.seed);
     meshes.push(p.mesh);
@@ -94,6 +102,7 @@ export function buildMap(source) {
     world.lights.push(...p.lights);
     world.fires.push(...p.fires);
     world.canopies.push(...p.canopies);
+    for (const plant of p.plants) beds.add(...plant);
     world.propSpots.push(...p.props);
     world.hangings.lines.push(...p.ropes);
     world.hangings.cloths.push(...p.cloths);
@@ -101,7 +110,9 @@ export function buildMap(source) {
   meshes.push(scatterLitter(def, terrain, all));
   world.mesh = new Float32Array(meshes.reduce((n, m) => n + m.length, 0));
   meshes.reduce((at, m) => { world.mesh.set(m, at); return at + m.length; }, 0);
-  world.grass = scatterGrass(def, terrain, all, rng(def.seed * 53 + 11));
+  world.plants = beds.build();
+  /** Places of the grass that stands tall enough to be cut. */
+  world.tall = () => Object.entries(world.plants).filter(([name]) => name.startsWith('tall_')).map(([, places]) => places);
   return world;
 }
 
@@ -145,6 +156,10 @@ function drawGround(mb, def, terrain, flats) {
     const k = j * (nx + 1) + i;
     for (const p of [k, k + nx + 1, k + nx + 2, k, k + nx + 2, k + 1]) { mb.color = points[p][2]; mb.vert(points[p][0], points[p][1]); }
   }
+  // The hills beyond are drawn far coarser and meet this edge only here and there. A skirt closes the slits between.
+  const down = ([x, y, z]) => [x, y - 1.6, z], hem = (a, b) => { const [p, n, c] = points[a], [q, m, d] = points[b]; for (const [v, o, e] of [[p, n, c], [q, m, d], [down(q), m, d], [p, n, c], [down(q), m, d], [down(p), n, c]]) { mb.color = e; mb.vert(v, o); } };
+  for (let i = 0; i < nx; i++) { hem(i, i + 1); hem(nz * (nx + 1) + i, nz * (nx + 1) + i + 1); }
+  for (let j = 0; j < nz; j++) { hem(j * (nx + 1), (j + 1) * (nx + 1)); hem(j * (nx + 1) + nx, (j + 1) * (nx + 1) + nx); }
 }
 
 /** Ground height anywhere, also far past the edge of the map. */
@@ -171,6 +186,10 @@ function drawHills(mb, def, terrain) {
     if (X[i] >= west - 0.01 && X[i + 1] <= east + 0.01 && Z[j] >= north - 0.01 && Z[j + 1] <= south + 0.01) continue;
     mb.quad(point(X[i], Z[j + 1]), point(X[i + 1], Z[j + 1]), point(X[i + 1], Z[j]), point(X[i], Z[j]));
   }
+  // And a skirt on this side too, for where the hills stand higher than the ground they meet.
+  const hem = (a, b, out) => { const [p, q] = [point(...a), point(...b)], down = ([x, y, z]) => [x, y - 1.6, z]; mb.tri(p, q, down(q), out); mb.tri(p, down(q), down(p), out); };
+  for (let i = 0; i + 1 < X.length; i++) if (X[i] >= west - 0.01 && X[i + 1] <= east + 0.01) for (const z of [north, south]) hem([X[i], z], [X[i + 1], z], [0, 1, 0]);
+  for (let j = 0; j + 1 < Z.length; j++) if (Z[j] >= north - 0.01 && Z[j + 1] <= south + 0.01) for (const x of [west, east]) hem([x, Z[j]], [x, Z[j + 1]], [0, 1, 0]);
 }
 
 function drawPath(mb, path, terrain, C, look, rand) {
@@ -219,7 +238,7 @@ function drawWater(mb, def, terrain, C, rand) {
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) near.push(terrain.shore(west + i * S, north + j * S) < 1.1);
   const corner = (i, j) => {
     const x = west + i * S, z = north + j * S;
-    mb.paint(MAT.WATER, [Math.max(0, WATER_Y - terrain.height(x, z)), 0, 0]).vert([x, WATER_Y, z], [0, 1, 0]);
+    mb.paint(MAT.WATER, [Math.max(0, WATER_Y - terrain.height(x, z)), ...terrain.flow(x, z)]).vert([x, WATER_Y, z], [0, 1, 0]);
   };
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const k = j * (nx + 1) + i;
@@ -237,32 +256,4 @@ function drawWater(mb, def, terrain, C, rand) {
     for (let j = 0; j < N; j++) { mb.tri([x, y, z], at(j + 1, 0.86, 0.004), at(j, 0.86, 0.004), [0, 1, 0]); mb.quad(at(j, 0.86, 0.004), at(j + 1, 0.86, 0.004), at(j + 1, 1, 0.03), at(j, 1, 0.03)); }
     if (i % 4 === 0) for (const [n, len, rise] of [[9, 0.24, 0.8], [7, 0.17, 2.2]]) { mb.paint(MAT.CLOTH, [1.0, 0.62, 0.72]); spray(mb, rand, [x, y + 0.04, z], n, len, [1.0, 0.62, 0.72], { droop: 0.1, wide: 0.055, rise }); }
   }
-}
-
-/** Instanced blades, 8 floats each: x y z height, rotation width tint ripe. */
-function scatterGrass(def, terrain, objects, rand) {
-  const { x0, x1, z0, z1 } = def.bounds, w = x1 - x0 + 6, d = z1 - z0 + 6, per = (w * d) / 1900;
-  const plots = objects.filter((o) => !['tree', 'bamboo', 'torii', 'lanternLine', 'crate', 'jar', 'chest', 'stone'].includes(o.type)).map((o) => plotOf(o));
-  const open = (x, z, gap) => terrain.shore(x, z) > 0.3 && !terrain.onFloor(x, z) && terrain.pathGap(x, z) > gap && !plots.some((p) => plotDistance(p, x, z) < 0.1);
-  const short = [], reeds = [];
-  const spot = () => [x0 - 3 + rand() * w, z0 - 3 + rand() * d];
-  for (let i = 0; i < 21000 * per * def.grass.short; i++) {
-    const [x, z] = spot(), look = [rand(), rand(), rand(), rand()];
-    if (noise2(x * 0.3 + 50, z * 0.3 + 50) < 0.28 || !open(x, z, 0.1)) continue;
-    short.push(x, terrain.height(x, z), z, 0.10 + look[0] ** 1.6 * 0.30, look[1] * 6.28, 0.7 + look[2] * 0.6, look[3], 0);
-  }
-  for (let i = 0; i < 9000 * per * def.grass.reeds; i++) {
-    const [x, z] = spot(), look = [rand(), rand(), rand(), rand()], s = terrain.shore(x, z);
-    const bank = s < 2.2 && noise2(x * 0.7 + 54, z * 0.7 + 50) > 0.5, patch = noise2(x * 0.17 + 90, z * 0.17 + 53) > 0.6;
-    if (!(bank || patch) || !open(x, z, 0.8)) continue;
-    reeds.push(x, terrain.height(x, z), z, 0.8 + look[0] * 0.6, look[1] * 6.28, 0.8, 0.3 + look[2] * 0.7, look[3] < 0.4 ? 1 : 0);
-  }
-  // Longer grass where nobody treads: at the foot of walls, stones and posts.
-  for (const p of plots) for (let i = 0; i < (p.hx + p.hz) * 9 * Math.min(1, def.grass.short); i++) {
-    const along = rand() * 2 - 1, side = rand() < 0.5 ? -1 : 1, off = 0.03 + rand() * 0.16, flip = rand() < p.hx / (p.hx + p.hz), look = [rand(), rand(), rand(), rand()];
-    const lx = flip ? along * p.hx : side * (p.hx + off), lz = flip ? side * (p.hz + off) : along * p.hz, x = p.x + p.c * lx + p.s * lz, z = p.z - p.s * lx + p.c * lz;
-    if (terrain.shore(x, z) < 0.3 || terrain.onFloor(x, z) || terrain.pathGap(x, z) < 0.05 || plots.some((q) => q !== p && plotDistance(q, x, z) < 0.05)) continue;
-    short.push(x, terrain.height(x, z), z, 0.22 + look[0] * 0.3, look[1] * 6.28, 0.7 + look[2] * 0.6, look[3], 0);
-  }
-  return { short: new Float32Array(short), reeds: new Float32Array(reeds) };
 }

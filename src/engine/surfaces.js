@@ -1,4 +1,3 @@
-import { MAX_RIPPLES } from './shaders.js';
 import { PHOTO_DEFINES } from './textures.js';
 
 /**
@@ -38,6 +37,7 @@ uniform sampler2DArray uPhoto, uRelief;
 vec3 q, dqx, dqy;                    // place on the object, and its change to the next pixels
 vec3 AX, AY;                         // directions a photo runs across and up
 vec3 alb, glow, slope;               // slope: tilt that the photo gives the normal
+float coat, sheen;                   // a clear film over the surface, as on lacquer and glaze; the soft bloom of fibres
 float rough, metal, h;               // h: height in metres of what is laid out here, for bump()
 float pool, low;                     // standing water, 0..1, and how deep this spot lies
 
@@ -92,7 +92,7 @@ void earth(float stony, float show) {
 void dress(vec3 n, vec2 facing_, float along, int grain, float vary) {
   bool flat_ = abs(n.y) > 0.7;
   slope = glow = vec3(0.0);
-  rough = 0.85; metal = 0.0; h = 0.0; pool = low = 0.0;
+  rough = 0.85; metal = 0.0; h = 0.0; coat = sheen = 0.0; pool = low = 0.0;
   // Which way a slope runs down, for things laid in courses: tiles and thatch.
   float across = along, down = dot(q.xz, facing_);
   axes(n, facing_, grain);
@@ -172,7 +172,8 @@ void dress(vec3 n, vec2 facing_, float along, int grain, float vary) {
     alb *= 0.72 * mix(s.rgb, vec3(1.0), 0.45 + 0.4 * glaze) * (0.85 + 0.25 * vnoise(vec2(along * 5.0, q.y * 9.0)));
     alb = mix(alb, alb * vec3(0.50, 0.38, 0.32), glaze);        // dark glaze that ran down from the neck
     h = sin(q.y * 46.0) * 0.0012;
-    rough = mix(0.72, 0.16 + 0.12 * vnoise(vec2(along, q.y) * 14.0), glaze);
+    rough = mix(0.72, 0.42, glaze);
+    coat = 0.15 + 0.80 * glaze;
   } else if (vMat == M_WOOD) {
     s = photo(P_WOOD, 0.75, vec2(0.0), 0.9);
     alb *= s.rgb * (0.46 + 0.28 * fbm(q.xz * 0.9 + q.y));
@@ -185,7 +186,8 @@ void dress(vec3 n, vec2 facing_, float along, int grain, float vary) {
     alb *= 0.80 + 0.28 * vnoise(vec2(along, q.y) * 2.2) + 0.10 * (s.g - 1.0);
     alb = mix(alb, vec3(0.26, 0.19, 0.14) * s.rgb, worn * 0.75);
     h = -worn * 0.002;
-    rough = mix(0.26 + 0.20 * vnoise(vec2(along, q.y) * 5.0), 0.8, worn);
+    rough = mix(0.46 + 0.14 * vnoise(vec2(along, q.y) * 5.0), 0.8, worn);
+    coat = 0.85 * (1.0 - worn);
   } else if (vMat == M_PLANKS) {
     float board = floor(dot(q, AX) * 4.5), id = hash(vec2(board, 3.0));
     s = min(photo(P_BOARDS, 2.0, vec2(0.0), 1.0), vec4(1.4));
@@ -214,6 +216,7 @@ void dress(vec3 n, vec2 facing_, float along, int grain, float vary) {
     // Reed in thick overlapping layers, each ending in a ragged lip that shades the one below.
     float clump_ = vnoise(vec2(across * 3.2, down * 0.9)), run = down * 1.25 + (vnoise(vec2(across * 17.0, down * 1.6)) - 0.5) * 0.16 + (clump_ - 0.5) * 0.18, lip = fract(run);
     if (abs(n.y) > 0.25) { AX = vec3(-facing_.y, 0.0, facing_.x); AY = vec3(facing_.x, 0.0, facing_.y) * 1.25; } else lip = 0.7;
+    if (abs(n.y) > 0.97) lip = 0.7;               // mats lie flat: only roofs are laid in courses
     s = photo(P_THATCH, 0.85, vec2(0.0), 1.2);
     alb *= 0.78 * mix(vec3(1.0), s.rgb, max(vary, 0.5)) * mix(0.97, 0.76 + 0.45 * clump_, vary) * mix(0.62, 1.06, smoothstep(0.0, 0.34, lip));
     alb = mix(alb, vec3(dot(alb, vec3(0.33))) * vec3(0.92, 0.94, 0.92), smoothstep(0.40, 0.78, fbm(q.xz * 0.6 + 6.0)) * 0.7);    // old, grey reed
@@ -224,7 +227,8 @@ void dress(vec3 n, vec2 facing_, float along, int grain, float vary) {
     s = photo(P_WOOD, 0.5, vec2(0.0), 0.12);
     alb *= mix(0.40, 1.0, smoothstep(0.012, 0.05, node)) * (1.0 + 0.35 * smoothstep(0.13, 0.08, node)) * mix(vec3(1.0), s.rgb, 0.25);
     alb *= mix(vec3(1.0), vec3(1.25, 1.08, 0.70), vnoise(q.xz * 1.7 + q.y * 0.15));
-    rough = 0.34;
+    rough = 0.52;
+    coat = 0.45;                                  // bamboo has a waxy skin
   } else if (vMat == M_PAPER) {
     // Screens have a lattice of thin laths behind the paper; round lanterns are held open by bamboo hoops.
     vec2 g = abs(fract(vec2(along * 3.6, q.y * 3.1)) - 0.5);
@@ -254,7 +258,7 @@ void dress(vec3 n, vec2 facing_, float along, int grain, float vary) {
     rough = 0.62;
   } else if (vMat == M_METAL) {
     metal = 1.0;
-    rough = 0.24;
+    rough = 0.17;
     if (!uFine) {
       s = photo(P_METAL, 0.9, vec2(0.0), 0.5);
       float rust = smoothstep(0.02, 0.10, s.r - s.b);
@@ -264,7 +268,17 @@ void dress(vec3 n, vec2 facing_, float along, int grain, float vary) {
     }
   } else if (vMat == M_CLOTH) {
     rough = 0.9;
-    if (!uFine) {
+    sheen = 0.55;
+    if (vUv.x > 0.0) {
+      // Clothes that move: the weave is fixed to the cloth itself and goes with every fold.
+      const float BOLT = 0.135;
+      vec2 at = vUv / BOLT, gx = dFdx(at), gy = dFdy(at);
+      vec3 w = textureGrad(uPhoto, vec3(at, P_LINEN), gx, gy).rgb * 4.0, tilt = textureGrad(uRelief, vec3(at, P_LINEN), gx, gy).rgb * 2.0 - 1.0;
+      vec3 across_ = dqx * gy.y - dqy * gx.y, down_ = dqy * gx.x - dqx * gy.x;
+      float side = sign(gx.x * gy.y - gy.x * gx.y);
+      slope = (across_ / max(length(across_), 1e-9) * tilt.x + down_ / max(length(down_), 1e-9) * tilt.y) * side * 0.75;
+      alb *= mix(vec3(1.0), w, 0.85) * (0.93 + 0.14 * vnoise(vUv * 9.0));
+    } else if (!uFine) {
       s = photo(P_LINEN, 0.32, vec2(0.0), 0.7);
       alb *= s.rgb * (0.84 + 0.30 * vnoise(vec2(along * 3.0, q.y * 5.0)));
     } else if (uWorn) {
@@ -279,42 +293,4 @@ void dress(vec3 n, vec2 facing_, float along, int grain, float vary) {
   }
 }
 
-/** Ponds and rivers. Returns the water's normal; the reflection itself is added once the whole picture is known. */
-vec3 water(vec3 view) {
-  float depth = vColor.r;
-  vec2 w = vPos.xz;
-  vec2 g = vec2(sin(w.x * 2.6 + w.y * 1.3 + uTime * 1.1) + sin(w.y * 4.1 - uTime * 1.6),
-                cos(w.y * 2.9 - w.x * 1.1 + uTime * 0.9) + sin(w.x * 3.7 + uTime * 1.3));
-  // Long swell, and small cat's-paws that drift over it with the wind.
-  vec2 p1 = w * 2.7 + vec2(uTime * 0.31, uTime * 0.17), p2 = w * 6.1 - vec2(uTime * 0.27, -uTime * 0.38);
-  const vec2 e = vec2(0.12, 0.0);
-  vec2 fine = vec2(vnoise(p1 + e) - vnoise(p1 - e), vnoise(p1 + e.yx) - vnoise(p1 - e.yx)) * 0.22 + vec2(vnoise(p2 + e) - vnoise(p2 - e), vnoise(p2 + e.yx) - vnoise(p2 - e.yx)) * 0.20;
-  float dh = length(w - uHero.xz), ring = sin(dh * 9.0 - uTime * 7.0) * exp(-dh * 0.9) * step(uHero.y, vPos.y + 0.15);
-  vec2 tilt = g * 0.012 + fine * (0.6 + 0.6 * vnoise(w * 0.22 + uTime * 0.05)) + ring * 0.30 + rainRings(w) * 0.32;
-  for (int i = 0; i < ${MAX_RIPPLES}; i++) {
-    vec4 r = uRipples[i];
-    if (r.w <= 0.0) continue;
-    vec2 d = w - r.xy;
-    float l = length(d), front = l - r.z * 1.7;
-    tilt += d / max(l, 0.05) * sin(front * 13.0) * smoothstep(0.5, 0.0, abs(front)) * r.w * exp(-r.z * 1.5);
-  }
-  // The bed, seen through the bent surface: silt and stones, paler threads of sunlight, then only depth.
-  AX = vec3(1.0, 0.0, 0.0); AY = vec3(0.0, 0.0, 1.0);
-  q.xz -= view.xz / max(view.y, 0.25) * depth * 0.7 + tilt * depth * 1.2;
-  vec4 bed = spread(P_GRAVEL, 1.6, 0.0);
-  float day = smoothstep(0.5, 1.2, max(uSunColor.r, uSunColor.g));
-  vec2 drift = vec2(vnoise(w * 1.3 + uTime * 0.25), vnoise(w * 1.3 - uTime * 0.21 + 7.0));
-  float threads = pow(1.0 - abs(vnoise(w * 2.2 + drift * 1.6) - 0.5) * 2.0, 9.0);
-  float thick = depth / max(view.y, 0.3);
-  vec3 through = exp(-thick * vec3(4.6, 2.7, 3.2));
-  alb = vec3(0.21, 0.18, 0.12) * bed.rgb * (1.0 + 1.1 * threads * day) * through + vec3(0.016, 0.034, 0.030) * (1.0 - through);
-  // A thin line of scum and foam where it laps at the bank.
-  float lap = depth + sin(uTime * 0.6 + vnoise(w * 0.8) * 9.0) * 0.012;
-  alb = mix(alb, vec3(0.30, 0.31, 0.29), 0.55 * smoothstep(0.045, 0.0, lap) * smoothstep(0.35, 0.65, vnoise(w * 5.0 + uTime * 0.05)));
-  rough = 0.05;
-  metal = 0.0;
-  pool = 1.0;
-  glow = vec3(0.0);
-  return normalize(vec3(tilt.x, 1.0, tilt.y));
-}
 `;
