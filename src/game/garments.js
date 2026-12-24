@@ -32,8 +32,11 @@ export function strip({ cols = 3, rows = 14, rest, color, folds, lift, sail = 0.
 
 /** Someone's loose clothing, draped over the moving body. `cloth` is a list made with `skirt` and `strip`. */
 export class Garments {
-  constructor(renderer, cloth) {
+  /** `coarse`: half the steps and fewer passes, for people in a crowd. */
+  constructor(renderer, cloth, coarse = false) {
     this.renderer = renderer;
+    this.pace = coarse ? STEP * 2 : STEP;
+    this.passes = coarse ? 4 : ITERATIONS;
     this.cloths = cloth.map((spec) => {
       const sheet = new Sheet(spec.nu, spec.nv, spec.wrap, spec);
       return { spec, sheet, data: new Float32Array(sheet.size), mesh: renderer.mesh(new Float32Array(0)), body: null };
@@ -84,7 +87,7 @@ export class Garments {
     if (!this.last || jump) { this.build(frames); this.last = now; }
 
     // Move the body smoothly through the substeps: cloth hates being teleported into.
-    const steps = clamp(Math.round(dt / STEP), 1, 6), from = this.last;
+    const steps = clamp(Math.round(dt / this.pace), 1, 6), from = this.last;
     const blend = (p, q, t) => p.map((v, i) => lerp(v, q[i], t));
     const between = (A, B, t) => A.map((c, i) => ({ a: blend(c.a, B[i].a, t), b: blend(c.b, B[i].b, t), r0: c.r0, r1: c.r1 }));
     for (let s = 1; s <= steps; s++) {
@@ -93,7 +96,7 @@ export class Garments {
         const { nu, nv, rest, hold, frame = 'torso', hang = frame } = spec, M = blend(from.frames[frame], frames[frame], t), H = hang === frame ? M : blend(from.frames[hang], frames[hang], t);
         for (let i = 0; i < nu; i++) body.pin(i, transformPoint(M, rest(i, 0)));
         if (hold) for (let j = 1; j < nv; j++) { const [ease, reach] = hold(j); for (let i = 0; i < nu; i++) body.tailor(j * nu + i, ...transformPoint(H, rest(i, j)), ease, reach); }
-        body.step(STEP, wind, between(from.shapes[n], shapes[n], t), ITERATIONS);
+        body.step(this.pace, wind, between(from.shapes[n], shapes[n], t), this.passes);
         for (let k = 1; k < body.p.length; k += 3) if (body.p[k] < ground) body.p[k] = ground;
       });
     }

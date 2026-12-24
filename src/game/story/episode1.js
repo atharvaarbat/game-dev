@@ -1,5 +1,5 @@
 import { MAT } from '../../engine/materials.js';
-import { mul, rotZ, translation } from '../../engine/math.js';
+import { clamp, mul, rotZ, translation } from '../../engine/math.js';
 import { nameTag } from '../samurai.js';
 
 /** Where things are on the river town map. */
@@ -37,6 +37,9 @@ function asHimself({ hero: { p } }, { armed = true, tags = false } = {}) {
 
 // ---------------------------------------------------------------- 1. the grave field
 
+/** What he says at each stone, from the last to the first. No names: saying them is forbidden, even here. */
+const TOASTS = ['For you.', 'For the captain. The ears are still wrong.', 'For the one who never stopped complaining.', 'For the worst singer in the north.', 'For the one who still owes me money.', 'For the cook. Too much ginger.', 'For the one who laughed at everything.'];
+
 const graves = {
   id: 'graves', name: 'The grave field', map: 'rivertown',
   setup(s) {
@@ -49,24 +52,31 @@ const graves = {
   *run(s) {
     const y = ground(s, -36, -3);
     s.screen.black(true, 0);
-    s.shot([-34.9, y + 0.55, -1.2], [-36.5, y + 0.95, -5.0], 36);
+    s.shot([-29.4, y + 2.9, 4.2], [-37.6, y + 0.9, -5.2], 34);
+    s.heard('rain');
+    yield 2.6;
+    s.cue('dig'); yield 0.8; s.cue('toss'); yield 1.0;
+    s.screen.black(false, 2.6);
+    s.hero.do('dig');
     yield 1.6;
-    for (let i = 0; i < 2; i++) { s.cue('dig'); yield 0.8; s.cue('toss'); yield 0.8; }
     s.hero.do('spadeRest');
-    s.screen.black(false, 2.5);
-    yield 2.2;
-    s.shot([-33.6, y + 1.9, -0.2], [-37.2, y + 1.0, -5.4], 38, 22);
+    yield 2.6;
+    s.shot([-33.1, y + 1.15, -0.4], [-36.9, y + 0.72, -5.2], 38);
     for (let i = 0; i < 4; i++) {
       yield* s.press(i ? 'Dig' : 'Dig the grave');
       s.hero.do('dig');
-      yield 1.6;
+      yield 1.5;
       s.hero.do('spadeRest');
-      yield 0.15;
+      yield 0.2;
     }
-    yield 0.7;
-    s.shot([-34.2, y + 1.7, -1.4], [-39.6, y + 1.2, -7.4], 44, 3);
-    yield 3.4;
-    s.put('toma', -36.1, -5.9, 180);
+    yield 0.6;
+    // The spade stays behind, standing in the heap.
+    s.meshes.set('spade', s.hero.p.meshes.spade);
+    Object.assign(s.thing('spade', () => {}), { at: [-34.9, ground(s, -34.9, -3.5) + 0.86, -3.5], turn: [0.16, 0.7, -0.2] });
+    s.hero.stop();
+    s.hero.look(Math.PI);
+    s.shot([-32.6, y + 2.3, -0.6], [-38.6, y + 0.8, -6.8], 44, 2.6);
+    yield 2.9;
 
     // Seven of the eight get a cup.
     s.play({ goal: 'Pour sake for the seven' });
@@ -76,25 +86,29 @@ const graves = {
       s.hero.free = false;
       s.hero.look(Math.PI);
       s.hero.do('pour');
-      yield { play: () => !s.hero.p.action || s.hero.p.action.t > 2.35 };
+      s.bark('Toma', TOASTS[i], i ? 2.6 : 3.4);
+      yield* s.linger(i ? 2.3 : 3.2);
       s.hero.free = true;
       s.screen.goal(i ? `Pour sake for the seven: ${i} left` : undefined);
     }
     s.screen.goal('One stone is left');
     yield* s.use('Drink', ...STONES[7], 1.0);
 
+    // Nothing is said at the eighth.
     s.film();
     const [x, z] = STONES[7], h = ground(s, x, z);
-    s.put('toma', x, z, 180);
-    s.shot([x - 1.5, h + 1.25, z - 1.9], [x, h + 1.45, z], 32);
-    yield 0.8;
-    s.hero.do('drink');
-    yield 3.3;
-    s.on('toma', { angle: -28, dist: 1.5, up: 1.55, rise: -0.10, time: 3 });
+    s.hero.free = false;
+    s.hero.go([[x, z]], { speed: 1.2, face: Math.PI });
+    s.shot([x + 2.9, h + 1.35, z + 2.7], [x - 0.7, h + 0.85, z - 0.5], 36, 2.2);
     yield 2.6;
-    s.shot([x + 4.6, h + 2.9, z + 5.4], [x - 3.4, h + 0.5, z - 1.2], 42);
+    s.hero.arrive();
+    yield 1.0;
+    s.hero.do('drink');
+    yield 3.9;
+    s.shot([x - 1.0, h + 3.3, z + 7.6], [x - 3.2, h + 0.6, z - 1.2], 42, 4.5);
+    yield 1.4;
     s.screen.card('The Man Who Buries Names', 'Episode 1');
-    yield 4.6;
+    yield 4.8;
     s.screen.card();
     yield* s.black(true, 1.2);
   },
@@ -118,43 +132,50 @@ const shed = {
     s.lamp([-27.2, y + 1.6, -6.6], 4.5, [0.55, 0.36, 0.20], 0.1);
   },
   *run(s) {
-    const y = ground(s, -27.4, -7.6), tags = s.things.get('tags');
-    s.shot([TAGS_AT[0] + 0.42, y + 1.72, TAGS_AT[2] + 0.72], [TAGS_AT[0], y + 1.62, TAGS_AT[2]], 30);
+    const y = ground(s, -27.4, -7.6), tags = s.things.get('tags'), suzu = s.who('suzu');
+    s.shot([TAGS_AT[0] + 0.5, y + 1.72, TAGS_AT[2] + 1.0], [TAGS_AT[0], y + 1.62, TAGS_AT[2]], 32);
     s.screen.black(false, 1.4);
-    yield 2.6;
-    s.shot([-26.7, y + 1.3, -3.3], [-27.7, y + 0.8, -8.0], 40, 5);
-    yield 1.4;
-    s.who('suzu').go([[-26.0, -5.0], [-26.6, -6.2], [-26.85, -8.55]], { speed: 1.25, face: Math.PI / 2 });
-    yield () => !s.who('suzu').walking;
-    s.who('suzu').arrive();
-    s.who('suzu').do('rummage');
-    yield 2.2;
+    yield 2.8;
+    // One picture for all of it: the man asleep on the left, the girl at work on the right.
+    s.shot([-26.7, y + 1.45, -2.7], [-27.6, y + 0.85, -8.0], 40);
+    yield 1.0;
+    suzu.go([[-26.0, -5.0], [-26.6, -6.2], [-26.85, -8.55]], { speed: 1.25, face: Math.PI / 2 });
+    yield () => !suzu.walking;
+    suzu.arrive();
+    yield 0.4;
+    suzu.do('rummage');
+    yield 1.9;
     s.cue('coins', 'suzu');
-    s.on('toma', { angle: 74, dist: 1.2, up: 0.42, rise: 0.25, fov: 34, lead: -0.55 });
-    yield 2.2;
-    yield* s.say(null, 'He lets her take the money.');
-    s.who('suzu').stop();
-    s.who('suzu').look(Math.PI);
-    s.shot([-26.2, y + 1.5, -6.9], [-27.2, y + 1.45, -9.0], 36);
-    yield 0.9;
-    s.who('suzu').do('reach');
+    yield 2.6;
+    suzu.stop();
+    yield 0.5;
+    suzu.look(Math.PI);
+    s.shot([-25.9, y + 1.55, -5.5], [-27.0, y + 1.25, -8.9], 36);
+    yield 1.3;
+    suzu.do('reach');
     yield 0.75;
     tags.visible = false;
-    yield 0.6;
+    yield 0.35;
     s.cue('wood', 'suzu');
+    yield 0.9;
+    // The money he let go. This he does not.
+    s.pair('toma', 'suzu', { side: -1, dist: 3.5, up: 0.85, rise: 0.4, fov: 40 });
+    yield 0.5;
     s.hero.do('sitUp');
-    s.on('toma', { angle: 26, dist: 1.5, up: 0.86, rise: 0.05, fov: 28 });
-    yield 1.6;
-    s.over('toma', 'suzu', { up: 0.95, at: 1.35, back: 0.7, out: 0.5 });
-    s.who('suzu').look(s.hero);
-    yield 1.1;
+    yield 1.5;
+    s.talk('toma', 'suzu');
+    suzu.look(s.hero);
+    s.hero.p.gaze = suzu.p; suzu.p.gaze = s.hero.p;
+    yield 1.0;
     yield* s.say('Suzu', 'Go back to sleep, old man.');
-    s.cue('step', 'suzu', { rush: 1 });
-    s.who('suzu').go([[-26.6, -6.4], [-25.2, -4.4], [-22.8, -4.0]], { speed: 5.6 });
-    s.shot([-23.0, y + 1.2, -1.6], [-26.4, y + 1.0, -6.4], 44);
-    yield 1.3;
-    yield* s.say('Toma', 'Not those.', { time: 1.6 });
-    yield* s.black(true, 0.25);
+    s.hero.stop();
+    suzu.p.gaze = null;
+    suzu.go([[-26.5, -6.6], [-25.2, -4.4], [-22.6, -4.0]], { speed: 5.6 });
+    s.shot([-22.6, y + 1.5, -0.6], [-26.2, y + 0.95, -6.2], 46);
+    yield 1.1;
+    s.hero.go([[-27.3, -6.2], [-26.6, -4.9]], { speed: 2.4 });
+    yield 0.5;
+    yield* s.say('Toma', 'Not those.', { time: 1.7 });
   },
 };
 
@@ -163,18 +184,20 @@ const shed = {
 /** Suzu waits for nobody, but she is never quite out of sight. */
 const flight = (s) => () => {
   const a = s.who('suzu').pos, b = s.hero.pos, d = Math.hypot(a[0] - b[0], a[2] - b[2]);
-  return d < 4 ? 6.7 : d < 8 ? 5.9 : d < 13 ? 4.8 : 3.4;
+  return clamp(7.35 - d * 0.235, 3.4, 6.7);
 };
 const ROOFS = [[-22.4, -4.0], [-16.4, -4.0, { y: 3.4 }], [-12, -5.2], [-8.3, -5.3], [-5.7, -5.3, { jump: true, y: 4.6 }], [1.7, -5.2], [4.4, -5.3, { jump: true, y: 4.6 }], [11.4, -4.6], [13.4, -0.9, { jump: true, y: 0.4 }], [18, -1.2], [22, -1.4]];
 const BOATS = [[23.4, -6.6], [24.6, -9.5], [28.4, -9.6, { y: 0.4 }], [29.4, -8.2, { jump: true, y: 0.4 }], [29.4, -6.0], [29.2, -3.4, { jump: true, y: 0.4 }], [29.2, -1.0], [29.0, 1.6, { jump: true, y: 0.4 }], [29.0, 3.9], [26.0, 7.2, { jump: true, y: 0.5 }]];
-/** Follow her until `near`, or lose her. */
-function* pursue(s, near) {
+/** Follow her until `near`, or lose her. `calls`: what she shouts, each once its test on her position passes. */
+function* pursue(s, near, calls) {
   let seen = s.clock;
+  const waiting = [...calls];
   s.quarry = 'suzu';
   yield { play: () => {
     const a = s.who('suzu').pos, b = s.hero.pos, d = Math.hypot(a[0] - b[0], a[2] - b[2]);
     if (d < 22) seen = s.clock;
-    s.screen.goal(d > 15 ? 'She is getting away' : 'Catch the thief');
+    s.screen.goal(d > 15 ? 'She is getting away' : a[0] < -8 ? 'Catch the thief: Shift to run, Space to jump' : 'Catch the thief');
+    if (waiting[0]?.[0](a)) { const [, text, then] = waiting.shift(); s.bark('Suzu', text); then?.(); }
     if (s.clock - seen > 3.5) { s.screen.goal('You lost her'); s.screen.black(true, 1); s.director.fail(1.2); }
     return near(d);
   } };
@@ -185,16 +208,16 @@ const chase = {
     s.place('rivertown', { rain: true, moon: 1.7 });
     asHimself(s, { armed: false });
     s.put('toma', -26.4, -4.8, 70);
-    s.put('suzu', -21.6, -4.0, 90);
+    s.put('suzu', -22.8, -4.0, 90);
     s.who('suzu').p.hide.add('weapon');
   },
   *run(s) {
-    s.play({ goal: 'Catch the thief' });
-    s.screen.goal("Shift to run, Space to jump");
-    s.who('suzu').go(ROOFS, { speed: flight(s) });
-    yield* s.linger(3.2);
-    s.screen.prompt();
-    yield* pursue(s, () => !s.who('suzu').walking || s.hero.pos[0] > 19);
+    const y = ground(s, -26.4, -4.8), suzu = s.who('suzu');
+    s.shot([-29.4, y + 1.9, -3.1], [-22, y + 1.0, -4.3], 42);
+    suzu.go(ROOFS, { speed: () => (s.director.filming ? 4.2 : flight(s)()), on: true });
+    yield 1.5;
+    s.play();
+    yield* pursue(s, () => !suzu.walking || s.hero.pos[0] > 19, [[(p) => p[0] > -3, 'You’re old! Why are you fast?'], [(p) => p[0] > 14, 'It’s only wood! Nobody buys wood!']]);
   },
 };
 const boats = {
@@ -207,118 +230,160 @@ const boats = {
     s.who('suzu').p.hide.add('weapon');
   },
   *run(s) {
+    const suzu = s.who('suzu');
     s.play({ goal: 'Catch the thief' });
-    const left = s.who('suzu').route;
-    s.who('suzu').go([...(left ? left.points.slice(left.i) : []), ...BOATS], { speed: flight(s) });
-    yield* pursue(s, (d) => !s.who('suzu').walking && d < 2.6);
+    const left = suzu.route;
+    suzu.go([...(left ? left.points.slice(left.i) : []), ...BOATS], { speed: flight(s) });
+    yield* pursue(s, (d) => !suzu.walking && d < 2.6, [[(p) => p[0] > 27 && p[2] > -7, 'Fine! Have the money back!', () => s.cue('coins', 'suzu')]]);
 
+    // He has her by the wrist, and the bell rings.
     s.film();
-    s.put('suzu', 25.35, 7.6, 200);
-    s.put('toma', 25.05, 6.85, 20);
-    s.hero.do('hold');
-    s.who('suzu').do('caught');
+    s.put('suzu', 25.35, 7.6, 200, { does: 'caught' });
+    s.put('toma', 25.05, 6.85, 20, { does: 'hold' });
+    s.talk('toma', 'suzu');
+    s.hero.p.gaze = suzu.p; suzu.p.gaze = s.hero.p;
+    s.pair('toma', 'suzu', { side: 1, dist: 3.7, up: 1.0, rise: 0.25, fov: 34 });
+    yield 0.35;
     s.cue('bell', 'suzu');
-    const y = s.hero.pos[1];
-    s.shot([26.5, y + 1.42, 6.5], [25.2, y + 1.22, 7.25], 24);
-    yield 2.4;
-    s.on('toma', { angle: 30, dist: 1.3, up: 1.54, time: 0 });
-    yield 2.0;
-    yield* s.say('Suzu', 'They’re bits of wood! You left the money and chased me for bits of wood?');
-    s.over('suzu', 'toma', { up: 1.42, at: 1.52, side: -1 });
-    yield* s.say('Toma', 'Count them.');
-    s.on('suzu', { angle: 38, dist: 1.3, up: 1.44 });
-    yield* s.say('Suzu', 'What?', { time: 1.3 });
-    s.on('toma', { angle: 20, dist: 1.25, up: 1.54 });
-    yield* s.say('Toma', 'Count them. If there are seven, you can go.');
+    yield 1.1;
+    // He looks at the bell, not at her, and his hand opens.
+    s.hero.p.gaze = [25.2, s.hero.pos[1] + 1.05, 7.3];
+    yield 1.5;
     s.hero.stop();
-    s.who('suzu').stop();
-    s.who('suzu').do('tally');
+    yield 1.3;
+    suzu.stop();
+    yield 0.7;
+    s.over('toma', 'suzu');
+    yield* s.say('Suzu', 'They’re bits of wood! You left the money and chased me for bits of wood?');
+    s.over('suzu', 'toma', { up: 1.4 });
+    yield* s.say('Toma', 'Count them.', { still: true });
+    s.over('toma', 'suzu');
+    yield* s.say('Suzu', 'What?', { time: 1.3 });
+    s.over('suzu', 'toma', { up: 1.4 });
+    yield* s.say('Toma', 'Count them. If there are seven, you can go.', { still: true });
+    s.pair('toma', 'suzu', { side: 1, dist: 3.4, up: 0.98, rise: 0.2, skew: 0.8 });
+    suzu.do('tally');
+    suzu.p.gaze = null;
     const t = s.thing('tags', bundle);
-    const inHand = () => { const p = s.who('suzu'), a = p.yaw, k = p.p.size; t.at = [p.pos[0] + (Math.sin(a) * 0.33 + Math.cos(a) * 0.03) * k, p.pos[1] + 1.30 * k, p.pos[2] + (Math.cos(a) * 0.33 - Math.sin(a) * 0.03) * k]; t.turn[1] = a + Math.PI; };
-    inHand();
-    t.size = 1.5;
-    s.on('suzu', { angle: 44, dist: 1.4, up: 1.40 });
-    yield 2.0;
+    t.visible = false;
+    yield 0.45;
+    inHand(s, t);
+    s.cue('wood', 'suzu');
+    yield 2.6;
     s.cue('gong');
-    yield* s.say(null, 'A gong, from the square.');
+    s.talk();
+    s.hero.p.gaze = [12, 3, 8]; suzu.p.gaze = [12, 3, 8];
+    yield 2.6;
     yield* s.black(true, 0.8);
   },
 };
+/** The bundle of tags in Suzu's hands. */
+function inHand(s, t) {
+  const { p } = s.who('suzu'), a = p.yaw, k = p.size, [x, y, z] = p.body.pos;
+  Object.assign(t, { visible: true, size: 1.5, at: [x + (Math.sin(a) * 0.33 + Math.cos(a) * 0.03) * k, y + 1.30 * k, z + (Math.cos(a) * 0.33 - Math.sin(a) * 0.03) * k] });
+  t.turn[1] = a + Math.PI;
+}
+/** Something thrown: an arc from one place to another, turning as it goes. */
+function* toss(s, t, from, to, { time = 0.55, high = 0.5, spin = 5, turn = [0, 0, 0] } = {}) {
+  const start = s.clock;
+  Object.assign(t, { visible: true, at: from });
+  yield () => {
+    const u = Math.min(1, (s.clock - start) / time);
+    t.at = from.map((v, i) => v + (to[i] - v) * u + (i === 1 ? 4 * high * u * (1 - u) : 0));
+    t.turn = turn.map((v, i) => v + (1 - u) * spin * [1, 0.6, 0.3][i]);
+    return u >= 1;
+  };
+  Object.assign(t, { at: to, turn });
+}
 
 // ---------------------------------------------------------------- 4. the edict
 
-function crowd(s, spread = 0) {
-  for (const [who, x, z] of CROWD) s.put(idOf(who), x, z + spread, 180, { lazy: 3 });
+const crowd = (s) => { for (const [who, x, z] of CROWD) s.put(idOf(who), x, z, 180, { lazy: 2 }); };
+/** Not all at once: a crowd is made of people. */
+function* spit(s, ids) {
+  s.cue('spit', ids[0]);
+  s.heard('spit');
+  for (const id of ids) { s.who(id).do('spit'); yield 0.16; }
+  yield 0.55;
 }
-const spit = (s, ids) => ids.forEach((id) => s.who(id).do('spit'));
 const square = {
   id: 'square', name: 'The Edict of Ash', map: 'rivertown',
   setup(s) {
-    s.place('rivertown', { rain: true, moon: 1.25 });
+    s.place('rivertown', { rain: true, moon: 1.35 });
     asHimself(s);
     crowd(s);
     s.put('crier', 12, 6.5, 0, { does: 'read' });
     s.put('toma', 11.4, 15.7, 180);
     s.put('suzu', 12.5, 15.9, 180, { does: 'tally' });
     s.who('suzu').p.hide.add('weapon');
-    s.put('daihachi', 12, 25, 180);
+    inHand(s, s.thing('tags', bundle));
     s.lamp([12, 3.4, 9.4], 7, [0.9, 0.55, 0.28], 0.08);
     s.lamp([12, 2.6, 17.6], 6, [0.42, 0.34, 0.28], 0.04);
     s.lamp([11.2, 2.3, 14.0], 4.5, [0.62, 0.44, 0.28], 0.06);
   },
   *run(s) {
-    const y = ground(s, 12, 12);
+    const y = ground(s, 12, 12), toma = s.hero, suzu = s.who('suzu'), boar_ = s.who('daihachi');
     s.shot([17.5, y + 4.4, 19.5], [12, y + 1.1, 8.6], 40);
     s.screen.black(false, 1);
-    s.shot([14.6, y + 2.6, 16.4], [12, y + 1.5, 7.2], 36, 9);
-    yield 1.4;
-    yield* s.say('Crier', 'By order of the Regent. On the winter solstice, ten years after the fire, he will be crowned in Hinagi.');
-    s.on('crier', { angle: 18, dist: 2.2, up: 1.45, rise: -0.25 });
-    yield* s.say('Crier', 'So that the three thousand dead may rest, the families of the eight traitors will burn that same night.');
-    s.shot([9.0, y + 1.6, 9.2], [13.2, y + 1.3, 12.4], 38);
-    yield* s.say('Crier', 'Morinaga Chiyo, a captain’s daughter.');
-    spit(s, ['villager1', 'villager2', 'villager7']); s.cue('wash', 'villager1');
-    yield 0.8;
-    yield* s.say('Crier', 'Onatsu of Tanokura, and her son.');
-    spit(s, ['villager4', 'villager6', 'villager2', 'villager5']); s.cue('wash', 'villager4');
-    yield 0.8;
-    s.on('toma', { angle: 24, dist: 1.7, up: 1.52, time: 0 });
-    yield* s.say('Crier', 'Sahei of Isohama.');
-    s.on('toma', { angle: 14, dist: 1.15, up: 1.55, time: 5 });
-    yield 0.6;
-    yield* s.say('Crier', 'And the last. Akiyama Fumi, mother of the traitor Toma.');
-    yield 1.4;
-    s.shot([13.6, y + 1.5, 13.9], [12.0, y + 1.25, 15.9], 28);
+    s.shot([14.9, y + 3.0, 17.4], [12, y + 1.4, 7.6], 38, 9);
     yield 1.6;
-    s.on('suzu', { angle: 22, dist: 1.2, up: 1.45 });
-    yield 1.4;
-    s.who('suzu').stop();
-    s.who('suzu').look(s.hero);
-    yield 0.5;
-    s.over('toma', 'suzu', { up: 1.62, at: 1.42, side: -1 });
-    yield* s.say('Suzu', '...These are them. Why do you have them?');
-    s.over('suzu', 'toma', { up: 1.45, at: 1.54 });
-    yield 1.4;
-
-    // He is not alone in having noticed.
-    s.put('daihachi', 12.2, 18.6, 180);
-    s.cue('roar', 'daihachi');
-    s.lamp([11.5, y + 1.5, 16.7], 4.5, [0.95, 0.52, 0.26], 0.10);
-    s.shot([11.9, y + 0.95, 16.1], [12.2, y + 1.45, 18.6], 42);
+    yield* s.say('Crier', 'By order of the Regent. On the winter solstice, ten years after the fire, he will be crowned in Hinagi.', { still: true });
+    s.on('crier', { angle: 20, dist: 3.6, up: 1.15, rise: -0.45, fov: 32 });
+    yield* s.say('Crier', 'So that the three thousand dead may rest, the families of the eight traitors will burn that same night.', { still: true });
+    s.shot([8.6, y + 1.7, 8.8], [13.2, y + 1.1, 12.6], 40);
+    yield* s.say('Crier', 'Morinaga Chiyo, a captain’s daughter.', { still: true });
+    yield* spit(s, ['villager1', 'villager7', 'villager2']);
+    yield* s.say('Crier', 'Onatsu of Tanokura, and her son.', { still: true });
+    yield* spit(s, ['villager4', 'villager6', 'villager2', 'villager5']);
+    // The two of them at the back. She is counting; he has stopped moving.
+    s.shot([12.0, y + 1.45, 12.0], [11.95, y + 0.95, 15.8], 34);
+    yield* s.say('Crier', 'Sahei of Isohama.', { still: true });
+    yield 0.7;
+    // From behind him: the crest on his back, and past it the man reading out his mother.
+    s.shot([12.9, y + 1.95, 19.0], [11.7, y + 1.15, 13.6], 36);
+    yield* s.say('Crier', 'And the last. Akiyama Fumi, mother of the traitor Toma.', { still: true });
+    toma.p.gaze = [11.4, y - 0.4, 14.2];
+    yield 2.4;
+    s.pair('toma', 'suzu', { side: 1, dist: 3.4, up: 1.0, rise: 0.2 });
+    suzu.p.gaze = [12.4, y + 0.7, 15.3];
+    yield 1.6;
+    suzu.p.gaze = toma.p;
+    yield 1.0;
+    suzu.look(toma);
+    yield 0.7;
+    yield* s.say('Suzu', '...These are them.', { still: true, time: 2 });
+    yield* s.say('Suzu', 'Why do you have them?', { still: true, time: 2.2 });
     yield 0.8;
-    yield* s.say('Daihachi', 'A mountain under the moon! Two years I’ve been looking for that on a man’s back.', { does: 'roar' });
-    s.hero.look(s.who('daihachi'));
-    s.who('suzu').look(s.who('daihachi'));
-    for (const [who, x] of CROWD) { const a = s.who(idOf(who)); a.go([[x < 12 ? 4.5 : 19.5, 9.4], [x < 12 ? 1.5 : 22.5, 8.4]], { speed: 3 + Math.abs(x - 12) * 0.1 }); }
+
+    // She is not the only one who has noticed.
+    s.put('daihachi', 12.4, 21.4, 188);
+    s.shot([12.7, y + 1.8, 19.2], [11.5, y + 1.24, 15.7], 34);
+    s.shot([12.4, y + 1.7, 18.4], [11.45, y + 1.26, 15.7], 24, 3.2, { drift: 0 });
+    yield 1.4;
+    yield* s.say('Daihachi', 'A mountain, under the moon!', { still: true });
+    s.put('daihachi', 12.2, 18.6, 180);
+    s.lamp([11.5, y + 1.5, 16.7], 4.5, [0.95, 0.52, 0.26], 0.10);
+    s.shot([12.0, y + 0.95, 16.0], [12.2, y + 1.15, 18.6], 48);
+    s.cue('roar', 'daihachi');
+    yield* s.say('Daihachi', 'Two years I’ve been looking for that on a man’s back.', { does: 'roar' });
+    toma.look(boar_); suzu.look(boar_);
+    toma.p.gaze = suzu.p.gaze = boar_.p;
+    for (const [who] of CROWD) { const a = s.who(idOf(who)); a.look(0.05); a.p.gaze = toma.p; }
+    s.heard('murmur');
+    s.shot([12.6, y + 1.5, 15.0], [10.9, y + 1.0, 11.9], 40);
+    yield 0.9;
+    yield* s.say('Boat mender', 'Yohei? But he buried my wife.');
+    for (const [who, x] of CROWD) { const a = s.who(idOf(who)); a.go([[x < 12 ? 4.5 : 19.5, 9.4], [x < 12 ? 1.5 : 22.5, 8.4]], { speed: 2.6 + Math.abs(x - 12) * 0.22 }); }
     s.shot([14.8, y + 5.4, 25.2], [11.8, y + 0.6, 14.2], 40);
     yield* s.say('Daihachi', 'One of the eight, alive, and digging graves. Do you know what they pay for you?');
-    s.put('thug1', 3.6, 12.4, 90); s.put('thug2', 20.8, 12.0, -90); s.put('thug3', 12.6, 7.9, 0);
+    s.put('thug1', 2.6, 12.4, 90); s.put('thug2', 21.8, 12.0, -90); s.put('thug3', 12.6, 7.9, 0);
     s.lamp([5.4, y + 1.9, 13.4], 4.5, [0.80, 0.48, 0.25], 0.08); s.lamp([18.9, y + 1.9, 13.0], 4.5, [0.80, 0.48, 0.25], 0.08);
-    s.shot([6.6, y + 0.9, 13.4], [3.7, y + 1.25, 12.4], 36);
-    yield 1.3;
-    s.shot([17.6, y + 0.9, 13.2], [20.7, y + 1.25, 12.0], 36);
-    yield 1.2;
-    yield* s.say('Daihachi', 'Boys. Leave the back in one piece.');
+    s.who('thug1').go([[4.2, 12.4]], { speed: 1.5 }); s.who('thug2').go([[20.2, 12.0]], { speed: 1.5 });
+    s.shot([7.8, y + 0.9, 13.6], [4.0, y + 1.0, 12.4], 38);
+    yield 1.8;
+    s.shot([16.4, y + 0.9, 13.4], [20.3, y + 1.0, 12.0], 38);
+    yield 1.4;
+    yield* s.say('Daihachi', 'Boys. Leave the back in one piece.', { still: true });
   },
 };
 
@@ -338,55 +403,68 @@ const three = {
     torches(s);
   },
   *run(s) {
-    const y = ground(s, 12, 13);
+    const y = ground(s, 12, 13), h = s.hero, suzu = s.who('suzu'), foe = s.who('daihachi');
+    s.shot([17.4, y + 2.2, 17.2], [11.4, y + 0.7, 12.0], 40);
     s.music(true);
-    s.screen.black(false, 0.4);
-    s.shot([13.5, y + 1.0, 10.8], [12, y + 1.25, 13.4], 32);
-    for (const id of ['thug1', 'thug2', 'thug3']) { const p = s.who(id).p; p.toggleSword(); }
-    yield 0.9;
-    s.hero.p.play('unsheathe');
-    s.shot([14.3, y + 1.15, 12.1], [12.0, y + 1.12, 12.9], 34);
-    yield 0.9;
+    for (const [i, id] of ['thug1', 'thug2', 'thug3'].entries()) { yield i * 0.12; s.who(id).p.toggleSword(); }
+    yield 1.0;
+    s.shot([15.4, y + 1.1, 12.0], [12.1, y + 1.0, 12.9], 36);
+    yield 0.4;
+    h.p.play('unsheathe');
+    yield 1.0;
     yield* s.say('Suzu', 'It’s still in the... why is it still in the scabbard?');
 
-    const fight = s.battle(SQUARE, [['thug1', 'thug'], ['thug2', 'thug'], ['thug3', 'thug']]);
+    let down = 0;
+    const fight = s.battle(SQUARE, [['thug1', 'thug'], ['thug2', 'thug'], ['thug3', 'thug']], {
+      down: () => { down++; if (down === 1) { s.bark('Daihachi', 'He has a stick! You have weapons!'); s.screen.goal('Hold them off'); } if (down === 2) s.bark('Suzu', 'Behind you! No, the other behind!'); },
+      won: () => { s.slow = 0.9; },
+    });
     s.play({ goal: 'Hold them off. Click to strike, right button to guard, Q to dodge', close: true });
-    s.hero.p.alert = 1e9;
+    h.p.alert = 1e9;
     yield { play: () => fight.over && fight.hp > 0 };
-    yield* s.linger(1.1);
+    yield* s.linger(1.3);
 
     // The tags go into the mud.
     s.film();
     s.fight = null;
-    const h = s.hero;
     s.put('toma', 12, 13.0, 0);
     h.p.drawn = true; h.p.cover = true;
     s.put('daihachi', 12.4, 17.6, 180, { does: 'seize' });
     s.put('suzu', 12.02, 17.12, 160, { does: 'caught' });
-    s.shot([14.4, y + 1.35, 15.0], [12.2, y + 1.35, 17.4], 32);
-    yield* s.say('Suzu', 'Let go of me, you walking pot!');
-    s.on('daihachi', { angle: 22, dist: 1.9, up: 1.55, rise: -0.25 });
-    yield* s.say('Daihachi', 'And what are these? Seven little names. You carry them about with you?');
+    h.p.gaze = foe.p;
+    s.shot([15.8, y + 1.3, 14.6], [12.2, y + 1.0, 17.1], 34);
+    yield 0.5;
+    yield* s.say('Suzu', 'Let go of me, you walking pot!', { still: true });
+    s.shot([10.4, y + 1.9, 10.6], [12.3, y + 1.0, 17.0], 34);
+    yield* s.say('Daihachi', 'And what are these? Seven little names. You carry them about with you?', { still: true });
     const tags = s.thing('tags', bundle);
-    s.who('daihachi').do('throwDown');
-    s.shot([12.0, y + 0.62, 14.6], [12.4, y + 0.06, 15.2], 26);
-    yield 0.45;
-    Object.assign(tags, { at: [12.4, y + 0.10, 15.2], turn: [-1.45, 0.5, 0.2], size: 1.7 });
+    tags.visible = false;
+    tags.size = 1.7;
+    foe.do('throwDown');
+    yield 0.40;
+    s.shot([14.3, y + 0.75, 13.7], [12.4, y + 0.35, 15.8], 38);
+    yield* toss(s, tags, [12.1, y + 1.15, 16.9], [12.4, y + 0.10, 15.2], { turn: [-1.45, 0.5, 0.2] });
     s.music(false);
     s.cue('mud', [12.4, y, 15.2]);
-    s.fx.dust([12.4, y, 15.3], 3, false);
-    yield 2.6;
+    s.fx.dust([12.4, y, 15.3], 4, false);
+    yield 2.2;
+    // Low, from behind the tags: the mud in front, and him.
+    s.shot([12.75, y + 0.34, 17.0], [12.1, y + 0.82, 13.0], 34);
+    h.p.gaze = [12.4, y, 15.2];
+    yield 1.4;
     h.p.play('sheathe');
-    s.on('toma', { angle: 20, dist: 1.5, up: 1.5 });
     yield 1.75;
     h.p.cover = false;
     h.p.drawn = false;
-    s.shot([12.6, y + 1.12, 14.0], [12.14, y + 1.06, 13.0], 24);
+    yield 0.5;
+    h.p.gaze = foe.p;
+    s.shot([12.95, y + 1.12, 14.4], [12.14, y + 1.02, 13.0], 28);
     h.do('slowDraw');
     yield 2.35;
-    s.shot([13.7, y + 1.0, 15.3], [12, y + 1.25, 13.0], 32, 2.4);
-    yield 2.4;
-    s.shot([11.2, y + 1.6, 11.4], [12.3, y + 1.45, 17.4], 32);
+    s.shot([14.9, y + 0.85, 16.0], [12, y + 1.0, 13.0], 34);
+    yield 2.2;
+    s.axis = null;
+    s.shot([10.7, y + 1.75, 10.8], [12.3, y + 1.1, 17.2], 34);
     yield* s.say('Daihachi', 'Ha! There he is.', { does: 'roar' });
   },
 };
@@ -402,8 +480,10 @@ const boar = {
     asHimself(s);
     s.put('toma', 12, 12.4, 0);
     s.hero.p.drawn = true;
+    s.hero.p.alert = 60;
     s.put('daihachi', 12, 16.8, 180);
     s.who('daihachi').p.drawn = true;
+    s.who('daihachi').p.alert = 60;
     s.put('suzu', 16.6, 18.9, 200);
     s.who('suzu').p.hide.add('weapon');
     const y = ground(s, 12, 15.2);
@@ -411,62 +491,66 @@ const boar = {
     torches(s);
   },
   *run(s) {
-    const y = ground(s, 12, 13), foe = s.who('daihachi');
-    s.screen.black(false, 0.4);
-    s.shot([14.2, y + 0.9, 12.2], [12, y + 1.3, 15.2], 40);
-    yield 0.8;
+    const y = ground(s, 12, 13), foe = s.who('daihachi'), h = s.hero, suzu = s.who('suzu');
+    // Face to face across the square, the tags between them.
+    s.shot([17.2, y + 1.05, 14.9], [12.0, y + 0.95, 14.6], 44);
+    yield 2.4;
     let clangs = 0;
     const fight = s.battle(SQUARE, [['daihachi', 'boar']], {
       clang: (f) => {
         s.cue('clang', 'daihachi', { on: 'metal' });
         s.fx.sparks([f.actor.pos[0], f.actor.pos[1] + 1.2, f.actor.pos[2]], 16);
-        const p = s.hero.p; p.body.vel[0] -= Math.sin(p.yaw) * 4; p.body.vel[2] -= Math.cos(p.yaw) * 4;
-        if (++clangs === 2) s.screen.goal('His armour turns the blade. Let him charge, and step aside');
+        const p = h.p; p.body.vel[0] -= Math.sin(p.yaw) * 4; p.body.vel[2] -= Math.cos(p.yaw) * 4;
+        if (++clangs === 2 && fight.foes[0].straps === 3) { s.bark('Suzu', 'The straps! It’s only held on with straps!'); s.screen.goal('His armour turns the blade. Let him charge, and step aside'); }
       },
       winded: () => s.screen.goal('Now. Cut the strap'),
       strap: (f, left) => {
         s.cue('strap', 'daihachi');
+        s.slow = left ? 0.35 : 1.1;
+        s.camera.shake(1.4);
         s.fx.sparks([f.actor.pos[0], f.actor.pos[1] + 1.3, f.actor.pos[2]], 26);
         for (const n of PIECES[2 - left]) foe.p.hide.add(n);
         const [x, , z] = f.actor.pos, a = f.actor.yaw + 1.6;
         Object.assign(s.thing(`plate${left}`, plate([[0.27, 0.27, 0.29], [0.40, 0.165, 0.08], [0.44, 0.075, 0.055]][left])), { at: [x + Math.sin(a) * 0.9, s.physics.groundHeight(x, z) + 0.01, z + Math.cos(a) * 0.9], turn: [0.1, a, 0.15] });
+        if (left) s.bark('Daihachi', left === 2 ? 'That was my good shoulder!' : 'Stand still and be worth something!');
         s.screen.goal(left ? 'Let him charge again' : undefined);
       },
     });
     s.play({ goal: 'Bring down the Iron Boar', close: true });
-    s.hero.p.alert = 1e9;
+    h.p.alert = 1e9;
     yield { play: () => fight.over && fight.hp > 0 };
-    s.pace = 0.35;
-    yield* s.linger(0.6);
-    s.pace = 1;
+    yield* s.linger(0.8);
 
     s.film();
     s.fight = null;
-    const h = s.hero;
     s.put('daihachi', 10.4, 14.8, 180);
     for (const n of PIECES.flat()) foe.p.hide.add(n);
     foe.p.hide.add('weapon');
     foe.p.drawn = false;
-    foe.do('beaten');
-    s.put('toma', 10.6, 12.6, 0);
+    s.settle(foe, 'beaten');
+    s.put('toma', 10.6, 12.5, 0);
     h.p.drawn = true;
+    h.p.alert = 60;
     s.put('suzu', 14.6, 16.6, 215);
-    s.who('suzu').p.hide.add('weapon');
-    s.shot([13.6, y + 1.1, 11.6], [10.6, y + 0.85, 14.0], 40);
-    yield 1.2;
-    s.on('daihachi', { angle: 18, dist: 1.7, up: 1.02, rise: 0.1 });
-    yield* s.say('Daihachi', 'Ten years a coward! You could’ve stayed dead! Who digs himself up?');
+    suzu.p.hide.add('weapon');
+    s.talk('toma', 'daihachi');
+    h.p.gaze = foe.p; foe.p.gaze = h.p;
+    s.pair('toma', 'daihachi', { side: 1, dist: 4.6, up: 0.85, rise: 0.35, fov: 36 });
+    yield 1.6;
+    s.over('toma', 'daihachi', { at: 0.72, back: 2.2 });
+    yield* s.say('Daihachi', 'Ten years a coward! You could’ve stayed dead! Who digs himself up?', { still: true });
+    s.over('daihachi', 'toma', { up: 1.15, back: 2.3, out: 1.9 });
     h.p.play('sheathe');
-    s.on('toma', { angle: 24, dist: 1.5, up: 1.54, rise: -0.12 });
     yield 1.7;
-    yield* s.say('Toma', 'Someone who forgot to do his job.');
-    s.shot([14.3, y + 0.55, 14.9], [12.3, y + 0.42, 15.05], 40);
-    yield* s.walk('toma', [[11.9, 13.4], [12.3, 14.62]], { speed: 1.9, face: 0 });
+    yield* s.say('Toma', 'Someone who forgot to do his job.', { still: true });
+    s.talk();
+    s.shot([15.3, y + 0.75, 14.2], [12.2, y + 0.55, 15.0], 40);
+    yield* s.walk('toma', [[11.5, 13.2], [12.3, 14.62]], { speed: 1.7, face: 0 });
     h.do('pickup');
     yield 0.75;
     s.things.get('tags').visible = false;
     s.cue('wood');
-    yield 1.1;
+    yield 1.4;
     yield* s.black(true, 1.4);
   },
 };
@@ -482,46 +566,59 @@ const dawn = {
     s.hero.p.hat = false;
     s.put('suzu', 24.16, 13.4, 90, { does: 'eat' });
     s.who('suzu').p.hide.add('weapon');
+    // His breakfast, in her hands.
+    const her = s.who('suzu').pos;
+    s.thing('bowl', (mb) => { mb.paint(MAT.CERAMIC, [0.34, 0.24, 0.20]).lathe([[0.030, -0.030], [0.034, -0.024], [0.066, 0.022], [0.060, 0.022], [0, 0.004]], 18); mb.paint(MAT.CLOTH, [0.86, 0.83, 0.74]).blob([0, 0.014, 0], 0.052, 0.020, 0.052, 0.2, 2, 12); }).at = [her[0] + 0.31, her[1] + 0.765, her[2] - 0.055];
   },
   *run(s) {
-    const y = s.hero.pos[1], her = s.who('suzu').pos;
-    // His breakfast, in her hands.
-    const bowl = s.thing('bowl', (mb) => { mb.paint(MAT.CERAMIC, [0.34, 0.24, 0.20]).lathe([[0.030, -0.030], [0.034, -0.024], [0.066, 0.022], [0.060, 0.022], [0, 0.004]], 18); mb.paint(MAT.CLOTH, [0.86, 0.83, 0.74]).blob([0, 0.014, 0], 0.052, 0.020, 0.052, 0.2, 2, 12); });
-    bowl.at = [her[0] + 0.31, her[1] + 0.765, her[2] - 0.055];
-    s.shot([31.5, y + 1.6, 12.4], [25.4, y + 0.9, 8.8], 36);
-    s.screen.black(false, 2.2);
-    s.shot([28.6, y + 1.0, 9.6], [25.7, y + 0.8, 8.2], 34, 7);
-    yield 3.4;
+    const y = s.hero.pos[1], toma = s.hero, suzu = s.who('suzu');
+    s.shot([32.4, y + 1.9, 13.4], [25.0, y + 0.8, 9.6], 36);
+    s.screen.black(false, 2.4);
+    s.heard('river');
+    yield 3.6;
+    s.shot([29.0, y + 1.05, 10.0], [25.6, y + 0.72, 8.3], 34);
     for (const [i, name] of NAMES.entries()) {
-      if (i === 1) s.shot([27.4, y + 0.95, 8.9], [25.8, y + 0.85, 8.2], 26, 6);
-      if (i === 4) s.shot([26.5, y + 1.15, 7.2], [25.95, y + 0.95, 8.2], 26);
-      if (i === 6) s.on('toma', { angle: 16, dist: 1.15, up: 0.98, rise: 0.02 });
-      yield* s.press(i ? 'Next' : 'Wash the mud off');
-      s.hero.do('rinse');
-      s.hero.p.queue = 'kneel';
-      yield 1.5;
-      yield* s.say('Toma', name, { time: i === 6 ? 2.6 : 1.7 });
+      // By the fourth name she has stopped eating.
+      if (i === 3) { s.shot([28.7, y + 1.3, 5.0], [25.0, y + 0.72, 9.9], 36); suzu.p.gaze = toma.p; }
+      // The last is said to the river, with his back to us.
+      if (i === 6) s.shot([22.9, y + 1.65, 10.2], [26.6, y + 0.75, 7.9], 36);
+      yield* s.press(i ? 'Next name' : 'Wash the mud off');
+      toma.do('rinse');
+      toma.p.queue = 'kneel';
+      yield i === 6 ? 2.3 : 1.5;
+      yield* s.say('Toma', name, { time: i === 6 ? 2.8 : 1.6, still: true });
     }
-    s.shot([29.5, y + 1.9, 5.4], [24.6, y + 0.9, 11.4], 38);
-    yield* s.say(null, 'Nobody has said them aloud in ten years.');
-    yield 0.6;
-    s.hero.stop();
+    yield 1.4;
+    toma.stop();
+    yield 0.9;
+    s.shot([29.0, y + 1.6, 13.6], [24.7, y + 0.85, 11.8], 38, 2.4);
+    yield* s.walk('toma', [[25.0, 8.6], [25.5, 11.5]], { speed: 1.45, face: -0.62 });
+    s.talk('toma', 'suzu');
+    s.pair('toma', 'suzu', { side: 1, dist: 3.9, up: 0.86, rise: 0.35 });
+    yield* s.say('Suzu', 'You’re not supposed to say them. Not out loud.', { still: true });
+    yield* s.say('Toma', 'No.', { time: 1.4, still: true });
+    s.over('toma', 'suzu', { at: 0.80, back: 1.9 });
+    yield* s.say('Suzu', 'Who were they?', { still: true, time: 1.9 });
+    s.over('suzu', 'toma', { up: 1.2, back: 1.8, out: 1.7 });
     yield 0.8;
-    yield* s.walk('toma', [[24.9, 8.4], [25.2, 11.6]], { speed: 1.6, face: Math.PI * 0.97 });
-    s.hero.look(s.who('suzu'));
-    s.on('suzu', { angle: 34, dist: 1.7, up: 0.98 });
-    yield* s.say('Suzu', 'Sixty days. Seven houses. You don’t even have a map.');
-    s.on('toma', { angle: 22, dist: 1.5, up: 1.54 });
-    yield* s.say('Toma', 'Do you?');
-    s.on('suzu', { angle: 20, dist: 1.25, up: 1.02 });
-    yield* s.say('Suzu', 'I stole one.');
-    yield 0.5;
-    s.hero.p.hat = true;
-    s.put('toma', 10.5, 1.6, -90); s.put('suzu', 11.6, 2.5, -90);
-    s.hero.go([[-6, 1.5]], { speed: 1.5 }); s.who('suzu').go([[-5, 2.3]], { speed: 1.5 });
-    s.shot([14.2, ground(s, 14, 2) + 1.5, 0.6], [6, ground(s, 6, 2) + 1.3, 1.9], 36);
-    s.shot([14.2, ground(s, 14, 2) + 3.6, 0.4], [2, ground(s, 2, 2) + 1.4, 1.4], 40, 7);
-    yield 5.4;
+    yield* s.say('Toma', 'My friends.', { still: true, time: 2.2 });
+    yield 0.6;
+    s.pair('toma', 'suzu', { side: 1, dist: 3.6, up: 0.86, rise: 0.25, skew: -0.6 });
+    yield* s.say('Suzu', 'Sixty days. Seven houses. You don’t even have a map.', { still: true });
+    yield* s.say('Toma', 'Do you?', { still: true, time: 1.5 });
+    yield* s.say('Suzu', 'I stole one.', { still: true, time: 2.2 });
+    yield 0.7;
+    s.talk();
+    toma.p.hat = true;
+    s.put('toma', 10.5, 1.6, -90); s.put('suzu', 11.8, 2.6, -90);
+    s.things.get('bowl').visible = false;
+    toma.go([[-7, 1.5]], { speed: 1.5 }); suzu.go([[-6, 2.4]], { speed: 1.55 });
+    s.shot([14.2, ground(s, 14, 2) + 1.5, 0.6], [6, ground(s, 6, 2) + 1.2, 1.9], 38);
+    yield 0.1;
+    s.shot([14.2, ground(s, 14, 2) + 3.6, 0.4], [2, ground(s, 2, 2) + 1.4, 1.4], 42, 7);
+    yield 2.6;
+    suzu.p.gaze = toma.p;
+    yield 3.0;
     yield* s.black(true, 1.6);
   },
 };
@@ -532,43 +629,43 @@ const paper = {
   id: 'paper', name: 'A room of white paper', map: 'paper-room',
   setup(s) {
     s.place('paper-room');
-    s.hero.visible = false;
     s.put('toma', 0, 3.4, 180);
     s.hero.visible = false;
     const m = s.put('mumei', 0, -1.5, 0);
     m.p.hat = false;
     m.p.drawn = true;
-    m.do('polish');
+    s.settle(m, 'polish');
     s.put('messenger', 0.5, 3.2, 180);
-    const mask = m.p.meshes.hat;
-    s.meshes.set('mask', mask);
+    s.meshes.set('mask', m.p.meshes.hat);
     const y = ground(s, 0, 0);
     // The mask is modelled at head height, so it is laid down on the table from there.
     Object.assign(s.thing('mask', () => {}), { at: [0.95, y + 0.43, 1.05], turn: [-Math.PI / 2, 0, 0], size: 1 });
   },
   *run(s) {
-    const y = s.who('mumei').pos[1], m = s.who('mumei'), mask = s.things.get('mask');
-    s.shot([-0.9, y + 0.85, 0.5], [0.15, y + 0.72, -1.1], 26);
+    const m = s.who('mumei'), y = m.pos[1], mask = s.things.get('mask'), rider = s.who('messenger');
+    s.shot([2.5, y + 0.75, 1.0], [0.5, y + 0.42, -1.0], 34);
     s.screen.black(false, 2);
-    yield 3.4;
-    s.shot([2.6, y + 1.3, 3.3], [-0.2, y + 0.8, -1.2], 40, 6);
-    s.who('messenger').go([[0.3, 1.4]], { speed: 1.5, face: Math.PI });
-    yield () => !s.who('messenger').walking;
-    s.who('messenger').arrive();
-    s.who('messenger').do('kneelLow');
-    yield 1.4;
-    yield* s.say('Messenger', 'My lord. The eighth one lives.');
-    s.shot([0.7, y + 0.75, 0.2], [0, y + 0.85, -1.4], 30);
+    yield 3.8;
+    s.shot([2.9, y + 1.5, 3.4], [-0.3, y + 0.7, -1.0], 42, 7);
+    rider.go([[0.3, 1.4]], { speed: 1.4, face: Math.PI });
+    yield () => !rider.walking;
+    rider.arrive();
+    rider.do('kneelLow');
+    yield 1.8;
+    yield* s.say('Messenger', 'My lord. The eighth one lives.', { still: true });
+    // The cloth stops.
+    m.p.play('kneel');
     m.p.drawn = false;
-    m.p.relax();
+    yield 1.6;
+    s.shot([1.3, y + 0.95, 1.5], [0.05, y + 0.72, -1.4], 32);
+    yield 0.8;
+    mask.visible = false;
     m.do('maskOn');
     m.p.queue = 'kneel';
-    yield 0.6;
-    mask.visible = false;
-    s.on('mumei', { angle: 12, dist: 1.5, up: 0.98, rise: -0.05, fov: 24, time: 3.4 });
-    yield 0.92;
+    yield 1.55;
     m.p.hat = true;
-    yield 3.0;
+    s.shot([0.5, y + 0.85, 1.15], [0, y + 0.78, -1.45], 30, 5);
+    yield 4.2;
     yield* s.black(true, 0.3);
     s.screen.card('The Eighth Name', 'End of episode 1', 'Next: Goro’s Laugh');
     yield 4.5;

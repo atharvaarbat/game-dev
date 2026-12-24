@@ -1,3 +1,4 @@
+import { LEAF } from '../engine/textures.js';
 import { MAT } from '../engine/materials.js';
 import { mul, rotX, rotY, rotZ, translation } from '../engine/math.js';
 import { growBush, growTree } from '../game/flora.js';
@@ -250,7 +251,7 @@ export const CATALOG = {
       for (const i of range(Math.round(h / 0.4))) mb.box(0.4, 0.3 + i * 0.4, 1.62, 0.6, 0.07, 0.07);
       for (const x of [0.1, 0.7]) mb.box(x, h / 2, 1.62, 0.07, h, 0.07);
       hipRoof(k, 0, h + 2.1, 0, 2.3, 1.2, 0.05);
-      mb.paint(MAT.PAPER, C.paper).at(translation(0, h + 1.35, 0), () => mb.cylinder(0.2, 0.2, -0.3, 0.3, 8));
+      mb.paint(MAT.PAPER, C.paper).at(translation(0, h + 1.35, 0), () => mb.hooped([[0.16, -0.3], [0.21, -0.18], [0.21, 0.18], [0.16, 0.3]]));
       k.light([0, h + 1.3, 0], 11, LAMP.map((c) => c * 1.4));
       k.light([1.9, 2.2, 1.9], 5, LAMP.map((c) => c * 0.5));
     },
@@ -278,9 +279,9 @@ export const CATALOG = {
       for (const i of range(5)) basket(mb, k.rand, -1.16 + i * 0.58, 0.98, 0.70 + (i % 2) * 0.1, 0.24, wares[(first + i) % 5]);
       for (const y of [1.08, 1.68]) for (const i of range(7)) {
         const x = -1.2 + i * 0.4 + k.rand() * 0.08, s = 0.8 + k.rand() * 0.5;
-        mb.paint(MAT.CERAMIC, [[0.60, 0.34, 0.24], [0.30, 0.36, 0.42], [0.72, 0.68, 0.58]][Math.floor(k.rand() * 3)]).at(translation(x, y, -1.0), () => mb.lathe([[0.07 * s, 0], [0.13 * s, 0.12 * s], [0.06 * s, 0.25 * s], [0.08 * s, 0.29 * s], [0, 0.28 * s]], 8));
+        mb.paint(MAT.CERAMIC, [[0.60, 0.34, 0.24], [0.30, 0.36, 0.42], [0.72, 0.68, 0.58]][Math.floor(k.rand() * 3)]).at(translation(x, y, -1.0), () => mb.turned([[0.07 * s, 0], [0.13 * s, 0.12 * s], [0.06 * s, 0.25 * s], [0.08 * s, 0.29 * s], [0, 0.28 * s]]));
       }
-      for (const i of range(6)) mb.paint(MAT.METAL, [0.62, 0.58, 0.52]).at(mul(translation(-1.2 + i * 0.22, 2.12, 0.95), rotZ(0.1)), () => mb.lathe([[0.05, -0.34], [0.012, -0.27], [0.05, -0.14], [0.012, 0], [0, 0.06]], 6, 0.4));
+      for (const i of range(6)) mb.paint(MAT.SKIN, [0.42, 0.36, 0.29]).at(mul(translation(-1.2 + i * 0.22, 2.12, 0.95), rotZ(0.1)), () => mb.turned([[0.05, -0.34], [0.012, -0.27], [0.05, -0.14], [0.012, 0], [0, 0.06]], 10, 0.4));
       mb.at(translation(-1.0, 0, -0.45), () => barrel(mb, 0.27, 0.68, { fill: [0.42, 0.30, 0.16] }));
       for (const i of range(2)) mb.paint(MAT.THATCH, STRAW).blob([0.55 + i * 0.6, 0.27, -0.55], 0.33, 0.29, 0.27, 0.25, i + first, 9);
       k.rope({ a: [1.1, 2.4, 1.1], lanterns: [0] });
@@ -406,7 +407,7 @@ export const CATALOG = {
           for (const h of [0.4, 0.85]) mb.beam([ax, ay + h, s], [bx, by + h, s], 0.06);
           if (i % 3 === 0) {
             mb.paint(MAT.LACQUER, C.red).box(ax, ay + 0.45, s, 0.16, 1.1, 0.16);
-            mb.paint(MAT.METAL, BRASS).at(translation(ax, ay + 1.0, s), () => mb.lathe([[0.10, 0], [0.11, 0.06], [0.065, 0.10], [0.11, 0.19], [0.06, 0.27], [0, 0.35]], 8));
+            mb.paint(MAT.METAL, BRASS).at(translation(ax, ay + 1.0, s), () => mb.turned([[0.10, 0], [0.11, 0.06], [0.065, 0.10], [0.11, 0.19], [0.06, 0.27], [0, 0.35]], 14));
             mb.paint(MAT.LACQUER, C.red);
           }
           k.block(x, y + 0.35, s * 1.05, w, 1.1, 0.12);
@@ -467,7 +468,7 @@ export const CATALOG = {
     build(k, { color = 'red', h = 4.4 }) {
       k.pole(0, 0, h);
       k.mb.paint(MAT.WOOD, k.C.wood).beam([0, h - 0.1, 0], [0.95, h - 0.1, 0], 0.03);
-      k.mb.paint(MAT.METAL, BRASS).at(translation(0, h, 0), () => k.mb.lathe([[0.05, 0], [0.09, 0.09], [0.04, 0.17], [0, 0.32]], 8));
+      k.mb.paint(MAT.METAL, BRASS).at(translation(0, h, 0), () => k.mb.turned([[0.05, 0], [0.09, 0.09], [0.04, 0.17], [0, 0.32]], 14));
       for (const i of range(4)) { const a = i * 1.571 + 0.4; boulder(k.mb.paint(MAT.STONE, k.C.stone), k.rand, [Math.cos(a) * 0.2, 0.03, Math.sin(a) * 0.2], 0.17, 0.13, 0.15, 6); }
       k.cloth(bannerCloth(h, color === 'red' ? k.C.bannerA : k.C.bannerB));
     },
@@ -495,7 +496,12 @@ export const CATALOG = {
         const t = 0.50 + i * 0.075, a = rand() * 6.283, len = 0.95 - Math.abs(i - 2.5) * 0.12, p = at(t), tip = [p[0] + Math.cos(a) * len, p[1] + 0.30, p[2] + Math.sin(a) * len];
         mb.paint(MAT.BAMBOO, tint(C.bamboo, 0.9)).beam(p, tip, 0.016, 0.008, 3);
         mb.paint(MAT.FOLIAGE, leaf, 0.10);
-        for (const s of [0.55, 1]) spray(mb, rand, [p[0] + (tip[0] - p[0]) * s, p[1] + (tip[1] - p[1]) * s, p[2] + (tip[2] - p[2]) * s], 10, 0.60, tint(leaf, 0.95), { droop: 0.75, wide: 0.06 });
+        for (const j of range(7)) {                                  // sprays of leaves, drooping from the twig
+          const s = 0.4 + 0.1 * j, b = a + (rand() - 0.5) * 3.4, l = 0.62 + rand() * 0.3, c = [p[0] + (tip[0] - p[0]) * s, p[1] + (tip[1] - p[1]) * s, p[2] + (tip[2] - p[2]) * s];
+          const dx = Math.cos(b) * l, dz = Math.sin(b) * l, drop = l * (0.25 + rand() * 0.75), roll = v(0.35) * l, end = [c[0] + dx, c[1] - drop, c[2] + dz], w = 0.42;
+          mb.paint(MAT.FOLIAGE, tint(leaf, 0.75 + rand() * 0.45));
+          mb.card(LEAF.bamboo, [[c[0] - dz * w, c[1] - roll, c[2] + dx * w], [c[0] + dz * w, c[1] + roll, c[2] - dx * w], [end[0] + dz * w, end[1] + roll, end[2] - dx * w], [end[0] - dz * w, end[1] - roll, end[2] + dx * w]], [Math.cos(b) * 0.4, 0.8, Math.sin(b) * 0.4], [0.08, 0.13]);
+        }
       }
       k.post(0, 0, 0.12, -1, 6);
     },
@@ -594,7 +600,7 @@ export const CATALOG = {
       });
       if (rand() < 0.45) {                                             // flowers someone still brings
         for (const s of rand() < 0.5 ? [-1] : [-1, 1]) {
-          mb.paint(MAT.CERAMIC, [0.45, 0.48, 0.46]).at(translation(s * 0.31, 0.16, 0.24), () => mb.lathe([[0.05, 0], [0.045, 0.16], [0.06, 0.2], [0, 0.19]], 7));
+          mb.paint(MAT.CERAMIC, [0.45, 0.48, 0.46]).at(translation(s * 0.31, 0.16, 0.24), () => mb.turned([[0.05, 0], [0.045, 0.16], [0.06, 0.2], [0, 0.19]]));
           mb.paint(MAT.FOLIAGE, [0.24, 0.40, 0.20]).beam([s * 0.31, 0.3, 0.24], [s * 0.33, 0.52, 0.26], 0.015, 0.01, 4);
           for (const i of range(3)) mb.paint(MAT.CLOTH, [[0.92, 0.86, 0.80], [0.92, 0.72, 0.24], [0.72, 0.26, 0.46]][Math.floor(rand() * 3)]).blob([s * 0.31 + (rand() - 0.5) * 0.12, 0.48 + rand() * 0.12, 0.26 + (rand() - 0.5) * 0.1], 0.055, 0.045, 0.055, 0.3, i, 5);
         }
@@ -656,8 +662,8 @@ export const CATALOG = {
       for (const x of [-0.7, 0.4]) mb.box(x, 0.33, 0, 0.26, 0.05, 1.0);
       // Rubbing strake, ribs, a coil of rope, a net and an upturned bow post.
       mb.paint(MAT.WOOD, tint(C.wood, 0.75));
-      for (const v of [0, 1]) for (const i of range(14)) bar(mb, hull(i / 14, v), hull((i + 1) / 14, v), 0.07, 0.08);
-      for (const u of [0.2, 0.35, 0.5, 0.65, 0.8]) for (const i of range(6)) { const a = hull(u, i / 6), b = hull(u, (i + 1) / 6); bar(mb, [a[0], a[1] + 0.025, a[2]], [b[0], b[1] + 0.025, b[2]], 0.05, 0.05); }
+      for (const v of [0, 1]) for (const i of range(14)) bar(mb, hull(i / 14, v), hull((i + 1) / 14, v), 0.07, 0.08, i % 13 === 0);
+      for (const u of [0.2, 0.35, 0.5, 0.65, 0.8]) for (const i of range(6)) { const a = hull(u, i / 6), b = hull(u, (i + 1) / 6); bar(mb, [a[0], a[1] + 0.025, a[2]], [b[0], b[1] + 0.025, b[2]], 0.05, 0.05, false); }
       bar(mb, [1.62, 0.45, 0], [1.88, 0.98, 0], 0.12, 0.12); bar(mb, [-1.62, 0.45, 0], [-1.76, 0.80, 0], 0.12, 0.12);
       mb.paint(MAT.THATCH, STRAW).at(translation(1.05, 0.12, 0), () => mb.lathe([[0.2, 0], [0.24, 0.05], [0.2, 0.12], [0.1, 0.12], [0.1, 0.02]], 10));
       mb.paint(MAT.CLOTH, [0.34, 0.36, 0.30]).blob([-1.12, 0.22, 0.05], 0.30, 0.14, 0.28, 0.6, 3, 8);
@@ -790,7 +796,7 @@ export const CATALOG = {
       k.solid(0, 0.08, 0, 1.3, 0.3, 1.3);
       mb.paint(MAT.METAL, bronze);
       for (const i of range(3)) { const a = i * 2.094 + 0.5; mb.beam([Math.cos(a) * 0.36, 0.2, Math.sin(a) * 0.36], [Math.cos(a) * 0.27, 0.62, Math.sin(a) * 0.27], 0.06, 0.08, 6); }
-      mb.at(translation(0, 0.55, 0), () => mb.lathe([[0.18, 0], [0.42, 0.14], [0.46, 0.34], [0.40, 0.44], [0.50, 0.50], [0.50, 0.55], [0.40, 0.54], [0, 0.46]], 14));
+      mb.at(translation(0, 0.55, 0), () => mb.turned([[0.18, 0], [0.42, 0.14], [0.46, 0.34], [0.40, 0.44], [0.50, 0.50], [0.50, 0.55], [0.40, 0.54], [0, 0.46]], 24));
       mb.paint(MAT.DIRT, [0.55, 0.53, 0.50]).at(translation(0, 1.05, 0), () => mb.lathe([[0.40, 0], [0, 0.05]], 12));
       for (const i of range(7)) { const a = i * 2.4, r = 0.05 + i * 0.035, p = [Math.cos(a) * r, 1.04, Math.sin(a) * r]; mb.paint(MAT.WOOD, [0.40, 0.26, 0.18]).beam(p, [p[0], 1.27, p[2]], 0.012, 0.012, 4).paint(MAT.FIRE, [1.0, 0.42, 0.12]).box(p[0], 1.28, p[2], 0.03, 0.03, 0.03); }
       mb.paint(MAT.WOOD, C.wood);
@@ -812,7 +818,7 @@ export const CATALOG = {
         const a = -u * Math.PI * 2, t = Math.min(1, v / 0.86), top = v > 0.86 ? Math.sqrt(Math.max(0, 1 - ((v - 0.86) / 0.14) ** 2)) : 1, sq = (c) => Math.sign(c) * Math.abs(c) ** 0.45;
         return [sq(Math.cos(a)) * 0.215 * top * (1 - t * 0.06), v * h, sq(Math.sin(a)) * 0.130 * top];
       }));
-      mb.paint(MAT.CERAMIC, [0.50, 0.47, 0.42]).at(translation(0.02, 0.16, 0.25), () => mb.lathe([[0.026, 0], [0.050, 0.030], [0.044, 0.032], [0, 0.012]], 12));      // a cup for sake
+      mb.paint(MAT.CERAMIC, [0.50, 0.47, 0.42]).at(translation(0.02, 0.16, 0.25), () => mb.turned([[0.026, 0], [0.050, 0.030], [0.044, 0.032], [0, 0.012]]));      // a cup for sake
       k.block(0, 0.5, 0, 0.75, 1.2, 0.5);
     },
   },
@@ -848,10 +854,10 @@ export const CATALOG = {
       for (const i of range(9)) mb.paint(MAT.THATCH, tint(STRAW, 0.8 + k.rand() * 0.4)).blob([-1.15 + (i % 3) * 0.28, 0.27, -0.95 + i * 0.22], 0.32, 0.09, 0.30, 0.3, i, 8);
       mb.paint(MAT.CLOTH, [0.22, 0.24, 0.33]).blob([-0.9, 0.36, -1.1], 0.32, 0.09, 0.22, 0.1, 2, 12);
       mb.paint(MAT.WOOD, tint(C.wood, 1.2)).box(1.2, 0.44, -0.8, 0.8, 0.05, 0.5).box(0.9, 0.33, -0.8, 0.06, 0.2, 0.42).box(1.5, 0.33, -0.8, 0.06, 0.2, 0.42);
-      mb.paint(MAT.CERAMIC, [0.55, 0.42, 0.34]).at(translation(1.02, 0.465, -0.72), () => mb.lathe([[0.04, 0], [0.09, 0.06], [0.08, 0.062], [0, 0.02]], 12));
+      mb.paint(MAT.CERAMIC, [0.55, 0.42, 0.34]).at(translation(1.02, 0.465, -0.72), () => mb.turned([[0.04, 0], [0.09, 0.06], [0.08, 0.062], [0, 0.02]]));
       mb.paint(MAT.WOOD, [0.24, 0.16, 0.11]).box(1.45, 0.40, -1.35, 0.62, 0.36, 0.36);
       mb.paint(MAT.METAL, BRASS).box(1.45, 0.46, -1.165, 0.10, 0.10, 0.02);
-      mb.paint(MAT.PAPER, C.paper).at(translation(1.42, 0.465, -0.86), () => mb.lathe([[0.075, 0], [0.095, 0.10], [0.075, 0.23]], 10));
+      mb.paint(MAT.PAPER, C.paper).at(translation(1.42, 0.465, -0.86), () => mb.hooped([[0.075, 0], [0.095, 0.10], [0.075, 0.23]]));
       k.light([1.30, 0.95, -0.55], 5.2, tint(LAMP, 0.55), 0.14);
       gableRoof(k, h + 0.24, 0, w / 2 + 0.52, d / 2 + 0.6, 1.5, { mat: MAT.THATCH, color: C.thatch, flare: 0.1, thick: 0.30 });
     },
@@ -927,7 +933,7 @@ export const CATALOG = {
       mb.paint(MAT.PLANKS, tint(frame, 1.4)).box(0, h + 0.24, 0, w + 0.2, 0.10, d + 0.2);
       // One candle stand, one low table.
       mb.paint(MAT.LACQUER, [0.05, 0.04, 0.04]).beam([-1.7, 0.15, -1.3], [-1.7, 0.95, -1.3], 0.018, 0.014, 7).box(-1.7, 0.17, -1.3, 0.26, 0.03, 0.26);
-      mb.paint(MAT.PAPER, C.paper).at(translation(-1.7, 0.88, -1.3), () => mb.lathe([[0.10, 0], [0.13, 0.14], [0.10, 0.30]], 10));
+      mb.paint(MAT.PAPER, C.paper).at(translation(-1.7, 0.88, -1.3), () => mb.hooped([[0.10, 0], [0.13, 0.14], [0.10, 0.30]]));
       mb.paint(MAT.LACQUER, [0.07, 0.03, 0.03]).box(0.95, 0.36, -0.55, 0.7, 0.04, 0.4).box(0.65, 0.25, -0.55, 0.04, 0.2, 0.36).box(1.25, 0.25, -0.55, 0.04, 0.2, 0.36);
       k.light([-1.5, 1.25, -0.9], 9, tint(LAMP, 0.62), 0.10);
       k.light([2.4, 1.9, -2.6], 8, [0.55, 0.50, 0.44], 0.02);

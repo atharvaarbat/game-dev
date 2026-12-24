@@ -34,12 +34,12 @@ function start() {
   const weather = new Weather(matchMedia('(prefers-reduced-motion: reduce)').matches);
   const governor = new Governor(renderer);
   const audio = new AudioEngine('sounds', SHOTS, LOOPS, LOOP_PAD), sound = new Soundscape(audio);
-  effects.cue = (name, detail) => sound.cue(name, detail);
+  effects.cue = (name, detail) => { sound.cue(name, detail); story?.heard(name); };
   audio.load();
   for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => audio.resume());
   document.addEventListener('visibilitychange', () => (document.hidden ? audio.suspend() : audio.resume()));
   bindVolume(audio);
-  let level = null, trip = null, last = performance.now(), debt = 0, time = 0, jumpBuffer = 0, wasGuard = false, wasHeavy = false;
+  let story = null, level = null, trip = null, last = performance.now(), debt = 0, time = 0, jumpBuffer = 0, wasGuard = false, wasHeavy = false;
 
   /** Swap in a map. `spot(def)` says where the hero appears; without it he stays put. */
   function load(map, spot) {
@@ -66,14 +66,18 @@ function start() {
     get: (id) => localStorage.getItem(`ascii-ronin-${id}`),
     set: (id, part) => localStorage.setItem(`ascii-ronin-${id}`, part),
   };
-  const story = new Stage({
-    renderer, fx: effects, player, camera, weather, screen: new Screen(), store: progress, getLevel: () => level, music: (on) => { sound.playing = on; },
+  story = new Stage({
+    renderer, fx: effects, player, camera, weather, screen: new Screen(), store: progress, getLevel: () => level, music: (on) => { if (story && sound.playing !== on) story.heard(on ? 'drums' : 'hush'); sound.playing = on; },
     loadMap(id) {
       level?.dispose();
       level = new Level(renderer, findMap(id), effects, weather.wind);
       sound.enter(level.world);
     },
   });
+  camera.steady = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const captions = $('#captions');
+  captions.value = story.screen.captions = localStorage.getItem('ascii-ronin-captions') ?? 'all';
+  captions.addEventListener('change', () => { story.screen.captions = captions.value; localStorage.setItem('ascii-ronin-captions', captions.value); story.screen.line(); story.screen.sound(); });
   story.onEnd = () => { progress.set(episode1.id, episode1.parts[0].id); openTitle(true); };
   const opening = new Title({
     begin: () => tell(episode1.parts[0].id), resume: () => tell(progress.get(episode1.id)),
@@ -158,13 +162,17 @@ function start() {
   const editor = new Editor(renderer, $('#editor'), { getLevel: () => level, rebuild: (map) => { load(map); sound.cue('place'); }, pick: pickGround });
   const menu = new MapMenu($('#maps'), { open: (id) => travel(id), onToggle: (shown) => { if (shown) input.unlock(); input.enabled = !shown && !story.titled; input.down.clear(); sound.cue('page'); } });
 
-  /** How the picture is drawn: ASCII characters, or the painted look. */
+  /** How the picture is drawn: ASCII characters, the painted look, or the 3D picture as it is. */
+  const STYLES = ['ascii', 'painted', 'plain'];
   const styles = $('#style');
   function setStyle(style) {
-    renderer.style = styles.value = style;
+    if (!STYLES.includes(style)) style = 'ascii';
+    styles.value = style;
+    renderer.raw = style === 'plain';
+    renderer.style = style === 'painted' ? 'painted' : 'ascii';
     localStorage.setItem('ascii-ronin-style', style);
   }
-  setStyle(localStorage.getItem('ascii-ronin-style') === 'painted' ? 'painted' : 'ascii');
+  setStyle(localStorage.getItem('ascii-ronin-style'));
   styles.addEventListener('change', () => setStyle(styles.value));
 
   /** The third-person view needs the mouse, but menus and the editor need the cursor. */
@@ -196,24 +204,24 @@ function start() {
 
   const handle = (e) => {
     if (story.key(e.code)) return;
-    if (e.code === 'KeyJ') player.startSlash();
+    if (e.code === 'KeyJ') player.startSlash(story.assist());
     else if (e.code === 'Click') {
       if (editor.active) return editor.place(e);
-      player.startSlash(aim(e));
+      player.startSlash(story.assist(aim(e)));
     } else if (e.code === 'RightClick') { if (editor.active) editor.remove(e); }
     else if (e.code === 'Space') jumpBuffer = 0.12;
     else if (e.code === 'KeyC') setView();
-    else if (e.code === 'KeyF') setStyle(renderer.style === 'ascii' ? 'painted' : 'ascii');
+    else if (e.code === 'KeyF') setStyle(STYLES[(STYLES.indexOf(styles.value) + 1) % STYLES.length]);
     else if (e.code === 'KeyR') weather.toggle();
     else if (e.code === 'KeyM') menu.toggle(level.def.id);
     else if (e.code === 'KeyE') { editor.toggle(); updateMouse(); }
     else if (e.code === 'KeyQ') { if (editor.active) editor.rotate(); else player.dodge(input.moving ? camera.toWorld(input.move) : undefined); }
-    else if (e.code === 'KeyT') player.thrust(aim());
-    else if (e.code === 'KeyG') player.kick(aim());
+    else if (e.code === 'KeyT') player.thrust(story.assist(aim()));
+    else if (e.code === 'KeyG') player.kick(story.assist(aim()));
     else if (e.code === 'KeyX') player.toggleSword();
     else if (/^Digit[1-9]$/.test(e.code)) player.act(EVERYDAY[e.code.slice(5) - 1]);
     else if (e.code === 'KeyN') audio.setMuted(!audio.muted);
-    else if (e.code === 'KeyV') renderer.raw = !renderer.raw;
+    else if (e.code === 'KeyV') setStyle(styles.value === 'plain' ? 'ascii' : 'plain');
     else if (e.code === 'BracketLeft') renderer.cellCss = Math.max(3, renderer.cellCss - 1);
     else if (e.code === 'BracketRight') renderer.cellCss = Math.min(16, renderer.cellCss + 1);
     else if (e.code === 'KeyH') hint.hidden = !hint.hidden;
@@ -251,7 +259,7 @@ function start() {
   function advance(real) {
     const told = story.active || story.titled;
     if (story.active && (menu.dialog.open || away)) real = 0;
-    const dt = story.active ? real * (story.freeze > 0 ? 0.06 : story.pace) : real;
+    const dt = story.active ? real * story.tempo : real;
     time += dt;
     input.take().forEach(handle);
     updateTrip(dt);

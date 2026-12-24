@@ -22,9 +22,9 @@ export class Hangings {
       return { s, paint: c.paint, x: c.corner[0] + c.across[0] / 2, z: c.corner[2] + c.across[2] / 2 };
     });
     const mb = new MeshBuilder();
-    mb.paint(MAT.METAL, [0.95, 0.62, 0.26]).cylinder(0.11, 0.11, -0.06, 0.02, 10);
-    mb.paint(MAT.PAPER, [1.0, 0.50, 0.20]).lathe([[0.10, -0.50], [0.19, -0.42], [0.225, -0.28], [0.19, -0.13], [0.10, -0.05]], 12);
-    mb.paint(MAT.METAL, [0.95, 0.62, 0.26]).cylinder(0.11, 0.11, -0.55, -0.49, 10);
+    mb.paint(MAT.LACQUER, [0.05, 0.035, 0.03]).cylinder(0.11, 0.11, -0.06, 0.02, 18);
+    mb.paint(MAT.PAPER, [1.0, 0.50, 0.20]).hooped([[0.10, -0.50], [0.19, -0.42], [0.225, -0.28], [0.19, -0.13], [0.10, -0.05]], 24);
+    mb.paint(MAT.LACQUER, [0.05, 0.035, 0.03]).cylinder(0.11, 0.11, -0.55, -0.49, 18);
     mb.paint(MAT.CLOTH, [0.9, 0.25, 0.15]).beam([0, -0.55, 0], [0, -0.74, 0], 0.03, 0.045, 5);
     this.lanternMesh = renderer.mesh(mb.build());
     const quads = this.ropes.reduce((n, r) => n + r.s.links.length / 3, 0) + this.cloths.reduce((n, { s }) => n + (s.nu - 1) * (s.nv - 1), 0);

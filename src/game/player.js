@@ -87,12 +87,14 @@ export class Player {
     this.hide = new Set(figure.hide);  // mesh names not to draw: things he does not carry yet, or has lost
     this.unarmed = false;            // has a weapon but will not use it now
     this.cover = false;              // fights with the sword still in its scabbard
-    this.garments = new Garments(renderer, figure.cloth);
+    this.garments = new Garments(renderer, figure.cloth, (figure.detail ?? 1) < 1);
     this.ropeMesh = figure.rope && renderer.mesh(new Float32Array(0));
     this.trailMesh = renderer.mesh(new Float32Array(0));
     /** Things that swing from the belt, by mesh name. */
     this.dangles = Object.fromEntries(Object.entries(figure.dangles ?? {}).map(([name, at]) => [name, new Dangle(...at)]));
     this.onSlash = () => {};
+    this.gaze = null;                // someone or somewhere to look at: a position, or { pos, size }
+    this.glance = [0, 0];            // how far his head has turned that way
     this.extra = null;               // more moves he may be told to do, as scenes need
     this.relax();
   }
@@ -108,6 +110,7 @@ export class Player {
     this.quiet = 0;                  // seconds without anything happening
     this.settle = 0;                 // seconds until he can walk after getting up
     this.lean = [0, 0];              // into speeding up, and into turns
+    this.spin = 0;                   // how fast he is turning on the spot
     this.lastYaw = this.yaw;
     this.lastSpeed = 0;
     this.feet = [0, 0];              // smoothed ground height under each foot
@@ -341,13 +344,15 @@ export class Player {
     const b = this.body, { gait = {}, rest: habit, weapon } = this.figure, speed = Math.hypot(b.vel[0], b.vel[2]) / this.size;
     const sliding = this.action && !this.action.move.legs && this.action.t < (this.action.move.cancel ?? this.action.move.time);
     const going = sliding ? 0 : clamp(speed / WALK, 0, 1), rush = sliding ? 0 : clamp((speed - WALK) / (RUN - WALK), 0, 1);
-    this.stride = lerp(this.stride, b.grounded ? going : 0, damp(12, dt));
+    // Turning on the spot he picks up his feet instead of swivelling.
+    const pivot = b.grounded && !sliding ? clamp((this.spin - 0.7) / 5, 0, 0.42) * (1 - going) : 0;
+    this.stride = lerp(this.stride, b.grounded ? Math.max(going, pivot) : 0, damp(12, dt));
     const { stride } = this, rest = 1 - stride;
     // Feet are on the ground for less of each step the faster he goes; above a jog both are in the air at once.
     const reach = lerp(0.2, lerp(WALK_STRIDE, RUN_STRIDE, rush), going) * (gait.stride ?? 1), duty = lerp(0.58, 0.40, rush);
     const before = Math.floor(this.phase / Math.PI);
     // Cadence follows from stride length, so a planted foot does not slide.
-    if (!sliding) this.phase += (dt * speed * Math.PI * duty) / reach;
+    if (!sliding) this.phase += (dt * (speed + pivot * 1.9) * Math.PI * duty) / reach;
     if (b.grounded && speed > 1 && Math.floor(this.phase / Math.PI) !== before) {
       this.fx.dust(b.pos, rush > 0.5 ? 3 : 1, this.wading);
       this.fx.cue('step', { pos: b.pos, rush });
@@ -360,6 +365,7 @@ export class Player {
       const push = clamp((speed - this.lastSpeed) / dt, -30, 30), turn = clamp(angleDelta(this.lastYaw, this.yaw) / dt, -8, 8);
       this.lean[0] = lerp(this.lean[0], sliding ? 0 : push * 0.007, damp(8, dt));
       this.lean[1] = lerp(this.lean[1], -turn * 0.030 * going, damp(8, dt));
+      this.spin = lerp(this.spin, Math.abs(turn), damp(10, dt));
       this.lastSpeed = speed;
       this.lastYaw = this.yaw;
     }
@@ -454,7 +460,23 @@ export class Player {
       if (k >= 1) this.from = null; else pose = mixPose(old, pose, smoothstep(0, 1, k));
     }
     this.shown = pose;
-    return this.build(dt, time, wind, pose);
+    return this.build(dt, time, wind, this.watch(dt, pose));
+  }
+
+  /** Turn the head, and a little of the shoulders, towards whoever he is attending to. */
+  watch(dt, pose) {
+    let want = [0, 0];
+    if (this.gaze && !this.action?.move.down) {
+      const g = this.gaze, at = Array.isArray(g) ? g : [g.pos[0], g.pos[1] + 1.5 * (g.size ?? 1) + (g.shown ? g.shown.hip[1] : 0), g.pos[2]];
+      const eye = [this.pos[0], this.pos[1] + (1.5 + pose.hip[1]) * this.size, this.pos[2]], d = sub(at, eye), level = pose.level[0];
+      const base = this.yaw + pose.turn[0] + pose.body[1] * (1 - level) + pose.head[1], side = angleDelta(base, Math.atan2(d[0], d[2]));
+      // Nobody looks over his own back; past that he waits until the body has turned.
+      if (Math.abs(side) < 2.1) want = [clamp(-Math.atan2(d[1], Math.hypot(d[0], d[2])) - pose.head[0], -0.4, 0.45), clamp(side, -1.05, 1.05)];
+    }
+    this.glance = this.glance.map((v, i) => lerp(v, want[i], damp(4.5, dt)));
+    const [nod, turn] = this.glance;
+    if (Math.abs(nod) + Math.abs(turn) < 0.004) return pose;
+    return { ...pose, head: [pose.head[0] + nod, pose.head[1] + turn * 0.82, pose.head[2]], body: [pose.body[0], pose.body[1] + turn * 0.18, pose.body[2]] };
   }
 
   /** Bones, hands and gear for a pose. */

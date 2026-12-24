@@ -20,7 +20,7 @@ export function lands(at, yaw, target, reach, arc) {
  * One fight: the hero against everyone added to it. It owns health and decides what enemies do;
  * how a blow looks is up to the people themselves.
  *
- * events: hit(foe, heavy), clang(foe), down(foe), hurt(), dead(), strap(foe, left), won(), freeze(seconds)
+ * events: tell(foe) before an attack, parried(foe), hit(foe, heavy), clang(foe), down(foe), hurt(), dead(), strap(foe, left), won(), freeze(seconds)
  */
 export class Fight {
   constructor(hero, { arena, events = {}, rand = Math.random } = {}) {
@@ -102,6 +102,7 @@ export class Fight {
     if (!lands(at, yaw, this.hero.body.pos, reach, move.wide ? 1.5 : 0.75)) return null;
     const became = this.wound(foe, foe.kind === 'boar' && !move.wide ? 2 : 1, { hard: !!move.heavy });
     if (became === 'parried') {
+      this.on.parried(foe);
       foe.actor.p.play('hurt');
       this.set(foe, 'stunned', foe.kind === 'boar' ? BOAR.parried : THUG.parried);
       if (this.turn === foe) this.turn = null;
@@ -174,6 +175,7 @@ export class Fight {
       this.set(foe, 'ready');
     }
     if (foe.state === 'attack') {
+      if (!foe.told && p.action?.t > (foe.blow === 'poke' ? 0.30 : 0.36)) { foe.told = true; this.on.tell(foe); }
       // He commits to a direction shortly before the blow, so stepping aside works.
       if (p.action && p.action.t < (foe.blow === 'poke' ? 0.42 : 0.56)) this.face(foe, dt, 5);
       if (p.doing === foe.blow) return;
@@ -187,6 +189,7 @@ export class Fight {
       this.set(foe, 'attack');
       foe.blow = p.twoHanded || this.rand() < 0.3 ? 'poke' : 'chop';
       p.play(foe.blow);
+      foe.told = false;
       return;
     }
     if (!this.turn && this.wait <= 0 && this.nearest() === foe) { this.turn = foe; return; }
@@ -222,8 +225,10 @@ export class Fight {
         foe.blows = (foe.blows ?? 0) + 1;
         foe.blow = this.rand() < 0.5 ? 'smash' : 'sweep';
         this.set(foe, 'attack');
+        foe.told = false;
         return void p.play(foe.blow, STORY_MOVES[foe.blow]);
       case 'attack':
+        if (!foe.told && p.action?.t > 0.36) { foe.told = true; this.on.tell(foe); }
         if (p.action && p.action.t < 0.5) this.face(foe, dt, 4);
         if (p.doing !== foe.blow) this.set(foe, 'ready', BOAR.rest[hurt]);
         return;

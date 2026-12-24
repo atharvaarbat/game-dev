@@ -1,12 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { GameCamera } from '../src/game/camera.js';
 import { Effects } from '../src/game/effects.js';
 import { Level } from '../src/game/level.js';
 import { Player } from '../src/game/player.js';
 import { Weather } from '../src/game/weather.js';
 import episode from '../src/game/story/episode1.js';
+import { LINE, cut, reading, wrap } from '../src/game/story/captions.js';
 import { Stage } from '../src/game/story/stage.js';
+import { Physics } from '../src/engine/physics.js';
 import { buildMap } from '../src/maps/build.js';
 import { STORY_MAPS, findMap } from '../src/maps/index.js';
 
@@ -16,7 +19,7 @@ const renderer = { mesh: () => ({}), updateMesh() {}, instanced: () => ({}), upd
 async function theatre() {
   let level = null;
   const said = [], saved = [], fx = new Effects(renderer), weather = new Weather(true);
-  const screen = Object.fromEntries(['clear', 'film', 'card', 'prompt', 'goal', 'skippable', 'holding', 'black', 'hurt', 'mark', 'fight'].map((n) => [n, () => {}]));
+  const screen = Object.fromEntries(['clear', 'film', 'card', 'prompt', 'goal', 'skippable', 'holding', 'black', 'hurt', 'mark', 'fight', 'sound', 'aside'].map((n) => [n, () => {}]));
   screen.line = (name, text) => { if (text) said.push(text); };
   const s = new Stage({ renderer, fx, player: new Player(renderer, fx), camera: new GameCamera(), weather, screen, getLevel: () => level, music() {}, store: { set: (_, id) => saved.push(id) }, loadMap: (id) => { level = new Level(renderer, findMap(id), fx, weather.wind); } });
   s.hero.p.onSlash = (at, yaw, move) => s.struck(at, yaw, move);
@@ -33,6 +36,7 @@ function bot(s) {
   return () => {
     const p = s.hero.p, at = p.body.pos;
     if (s.spot) { if (s.near(s.spot.x, s.spot.z, s.spot.reach * 0.6)) s.pressed = true; return to(at, s.spot.x, s.spot.z); }
+    if (i > 2 && i < 8 && at[1] < 1.2 && s.director.part.id !== 'graves') i = 8;       // came off the roofs early: go on along the street
     if (s.quarry || ['chase', 'boats'].includes(s.director.part.id)) {
       if (Math.hypot(WAY[i][0] - at[0], WAY[i][1] - at[2]) < 0.6 && i < WAY.length - 1 && WAY[++i][2]) p.jump();
       return to(at, WAY[i][0], WAY[i][1]);
@@ -101,6 +105,13 @@ test('losing a fight starts that fight again, without its film', async () => {
     assert.deepEqual([s.director.part.id, s.playing, s.fight.hp, s.hero.p.action?.move.down ?? false], [id, true, s.fight.max, false]);
   }
 });
+test('skipping the start of the chase leaves her just ahead, not at the end of it', async () => {
+  const { s, frame } = await theatre();
+  s.director.start(episode, 'chase');
+  frame(); s.director.skip(); frame(); frame();
+  assert.ok(s.playing);
+  assert.ok(Math.hypot(s.who('suzu').pos[0] - s.hero.pos[0], s.who('suzu').pos[2] - s.hero.pos[2]) < 8);
+});
 test('falling in the river does not strand him, and losing her starts the chase again', async () => {
   const { s, frame } = await theatre();
   s.director.start(episode, 'boats');
@@ -113,6 +124,55 @@ test('falling in the river does not strand him, and losing her starts the chase 
   for (let i = 0; i < 60 * 40 && !again; i++) { frame(); again = !!s.director.failed; }
   assert.ok(again);
 });
+/** Things that spoil a picture, checked for every shot of the episode. */
+test('every shot is clear: no lens in a wall, nothing solid in the way, no face filling the frame', async () => {
+  const t = await theatre(), { s } = t, bad = [];
+  let shots = 0;
+  s.onShot = ({ part, eye, at, fov, time }) => {
+    shots++;
+    const name = `${part} ${eye.map((v) => v.toFixed(1))} -> ${at.map((v) => v.toFixed(1))}`, ph = s.physics, d = at.map((v, i) => v - eye[i]), l = Math.hypot(...d), dir = d.map((v) => v / l);
+    if (eye[1] < Math.max(ph.groundHeight(eye[0], eye[2]), ph.waterHeight(eye[0], eye[2])) + 0.2) bad.push(`${name}: under the ground`);
+    for (let k = 0; k < l - 0.7; k += 0.1) {
+      const [x, y, z] = eye.map((v, i) => v + dir[i] * k);
+      const wall = [...ph.near(x, z, 0.1)].find((c) => c.tag && c.reach > 0.25 && c.y1 > y && c.y0 < y && Physics.footprint(c, x, z).d < 0.05);
+      if (wall) { bad.push(`${name}: something ${wall.tag} is in the way ${k.toFixed(1)} m out`); break; }
+    }
+    for (const a of [s.hero, ...s.people.values()]) {
+      if (!a.visible) continue;
+      const tall = a.p.size * (1.55 + (a.p.shown?.hip[1] ?? 0)), h = [a.pos[0] - eye[0], a.pos[1] + tall - eye[1], a.pos[2] - eye[2]], away = Math.hypot(...h), cos = h.reduce((n, v, i) => n + v * dir[i], 0) / away;
+      const seen = -h[0] * Math.sin(a.p.yaw) - h[2] * Math.cos(a.p.yaw) > 0;        // the face, not the back of his hat
+      if (seen && cos > Math.cos((fov * Math.PI) / 360) && away * Math.tan((fov * Math.PI) / 360) < 0.62) bad.push(`${name}: ${a.id}'s head fills the picture from ${away.toFixed(1)} m`);
+    }
+  };
+  // Whoever speaks in the picture must not be hidden behind someone else.
+  const line = s.screen.line;
+  s.screen.line = (name, text) => {
+    line(name, text);
+    const who = text && s.director.filming && s.take && s.voice(name);
+    if (!who?.visible) return;
+    const { eye, target } = s.current(), top = (a) => [a.pos[0], a.pos[1] + a.p.size * (1.5 + (a.p.shown?.hip[1] ?? 0)), a.pos[2]], h = top(who), d = h.map((v, i) => v - eye[i]), l = Math.hypot(...d), f = target.map((v, i) => v - eye[i]);
+    if (d.reduce((n, v, i) => n + v * f[i], 0) / l / Math.hypot(...f) < Math.cos(0.38)) return;       // speaking from outside the picture
+    for (const a of [s.hero, ...s.people.values()]) {
+      if (!a.visible || a === who) continue;
+      const u = ((a.pos[0] - eye[0]) * d[0] + (a.pos[2] - eye[2]) * d[2]) / (d[0] ** 2 + d[2] ** 2);
+      if (u <= 0.05 || u >= 0.97 || eye[1] + d[1] * u > top(a)[1] + 0.3) continue;
+      const miss = Math.hypot(eye[0] + d[0] * u - a.pos[0], eye[2] + d[2] * u - a.pos[2]);
+      if (miss < 0.34) bad.push(`${s.director.part.id}: ${a.id} hides ${name} saying "${text}"`);
+    }
+  };
+  playAll(t, { skip: false });
+  assert.ok(shots > 50);
+  assert.deepEqual(bad, []);
+});
+test('captions: two short lines at most, long enough to read, and nothing lost', () => {
+  const lines = readFileSync('src/game/story/episode1.js', 'utf8').match(/(?:say|bark)\('[^']+', '([^']+)'/g).map((m) => m.match(/, '([^']+)'$/)[1]);
+  assert.ok(lines.length > 30);
+  for (const text of lines) {
+    const pieces = cut(text);
+    assert.equal(pieces.join(' '), text);
+    for (const p of pieces) { const l = wrap(p); assert.ok(l.length <= 2 && l.every((v) => v.length <= LINE), p); assert.ok(reading(p) >= p.length / 21, p); }
+  }
+});
 test('leaving the story puts the hero back as he was', async () => {
   const { s, frame } = await theatre();
   s.director.start(episode, 'three');
@@ -122,3 +182,10 @@ test('leaving the story puts the hero back as he was', async () => {
   assert.deepEqual([s.hero.p.cover, s.hero.p.unarmed, s.hero.p.drawn, [...s.hero.p.hide]], [false, false, false, ['cape']]);
 });
 for (const map of STORY_MAPS) test(`${map.name}: builds without broken geometry`, () => assert.ok(buildMap(map).mesh.every(Number.isFinite)));
+test('the title screen looks at the grave field', async () => {
+  const { s, frame } = await theatre();
+  s.backdrop();
+  for (let i = 0; i < 30; i++) frame();
+  const { eye, target, fov } = s.current();
+  assert.ok([...eye, ...target, fov].every(Number.isFinite), `${eye} -> ${target}`);
+});

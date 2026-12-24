@@ -35,6 +35,10 @@ export class Actor {
     this.route = null;
     this.want = [0, 0];
     this.last = null;
+    this.turn = undefined;
+    this.turnV = 0;
+    this.p.gaze = null;
+    this.p.glance = [0, 0];
     this.p.queue = null;
     this.p.enter(own, x, z, yaw);
     this.world = physics;
@@ -46,10 +50,12 @@ export class Actor {
   /**
    * Walk through points: [x, z] or [x, z, { jump: true, y }]. A jump leaves from the point before it.
    * `speed` in metres per second, or a function asked every step. `face` is the yaw to end with.
+   * `on`: still under way when the player takes over, so skipping the scene must not put him at the end.
    */
-  go(points, { speed = 1.7, face } = {}) {
+  go(points, { speed = 1.7, face, on = false } = {}) {
     if (this.p.action?.move.calm) this.p.rest();
-    this.route = { points, i: 0, speed, face, leg: null };
+    this.turn = undefined;
+    this.route = { points, i: 0, speed, face, on, leg: null };
     return this;
   }
   get walking() { return !!this.route; }
@@ -76,12 +82,20 @@ export class Actor {
       if (b.grounded) { b.vel[1] = 0; r.leg = null; this.next(b); }
       return;
     }
-    const step = Math.min(left, speed * dt), ux = left > 1e-5 ? dx / left : 0, uz = left > 1e-5 ? dz / left : 0;
-    b.pos = [x + ux * step, y, z + uz * step];
+    // He gets going, rounds his corners and slows down to stop, as anyone does.
+    const last = r.i === r.points.length - 1, exact = last || r.points[r.i + 1][2]?.jump, acc = speed > 3 ? 11 : 4.5;
+    const top = last ? Math.min(speed, Math.sqrt(2 * acc * left) + 0.12) : speed;
+    r.v ??= Math.hypot(b.vel[0], b.vel[2]);
+    r.v += clamp(top - r.v, -acc * 1.6 * dt, acc * dt);
+    const to_ = left > 1e-5 ? [dx / left, dz / left] : r.dir ?? [0, 0], ease = exact && left < 0.9 ? 1 : damp(speed > 3 ? 11 : 7, dt);
+    const dir = r.dir ? r.dir.map((v, i) => lerp(v, to_[i], ease)) : to_, l = Math.hypot(...dir) || 1;
+    r.dir = [dir[0] / l, dir[1] / l];
+    const step = Math.min(left, r.v * dt);
+    b.pos = [x + r.dir[0] * step, y, z + r.dir[1] * step];
     b.pos[1] = this.world.supportHeight(b.pos[0], y + 0.15, b.pos[2], 0.3);
-    b.vel = [ux * speed, 0, uz * speed];
+    b.vel = [r.dir[0] * r.v, 0, r.dir[1] * r.v];
     b.grounded = true;
-    if (left <= step + 1e-4) this.next(b);
+    if (left <= step + 1e-3 || (!exact && left < Math.min(0.6, 0.12 + speed * 0.07))) this.next(b);
   }
   next(b) {
     const r = this.route;
@@ -89,6 +103,7 @@ export class Actor {
     this.route = null;
     b.vel = [0, 0, 0];
     this.turn = r.face;
+    this.turnV = 0;
   }
 
   /** Turn on the spot towards a yaw, or a person. */
@@ -107,21 +122,25 @@ export class Actor {
       run = true;
     } else if (!this.free) move = [0, 0];
     const v = this.p.body.vel;
+    if (this.route?.dir && !this.route.leg) move = this.route.dir;
     this.p.step(dt, move, run);
     if (!this.route && !this.free) v.fill(0);
     if (this.turn !== undefined && !this.route) {
+      // A turn starts and ends gently, and never whips round.
       const off = angleDelta(this.p.yaw, this.turn);
-      this.p.yaw += off * damp(7, dt);
-      if (Math.abs(off) < 0.01) this.turn = undefined;
+      this.turnV = clamp((this.turnV ?? 0) + (off * 38 - (this.turnV ?? 0) * 11.5) * dt, -5, 5);
+      this.p.yaw += this.turnV * dt;
+      if (Math.abs(off) < 0.01 && Math.abs(this.turnV) < 0.05) { this.turn = undefined; this.turnV = 0; }
     }
   }
 
-  /** Draw items for this frame. People far from `focus` are left out; lazy ones reuse their last pose. */
-  items(dt, alpha, time, wind, focus) {
+  /** Draw items for this frame. People far from `focus` are left out; those a long way from the lens move at half the rate, which nobody can see. */
+  items(dt, alpha, time, wind, focus, eye = focus) {
     if (!this.visible) return [];
     if (Math.hypot(this.pos[0] - focus[0], this.pos[2] - focus[2]) > FAR) { this.last = null; return []; }
     this.skipped += dt;
-    if (this.last && this.lazy > 1 && !this.route && ++this.age % this.lazy) return this.last;
+    const away = Math.hypot(this.pos[0] - eye[0], this.pos[2] - eye[2]);
+    if (this.last && this.lazy > 1 && away > 9 && !this.route && ++this.age % 2) return this.last;
     this.last = this.p.pose(clamp(this.skipped, 0, 0.06), alpha, time, wind);
     this.skipped = 0;
     return this.last;

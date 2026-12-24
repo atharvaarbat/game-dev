@@ -34,7 +34,7 @@ export default {
     { type: 'house', x: -17.5, z: 9, w: 6, roof: 'thatch' }, { type: 'house', x: -3.8, z: 10.6, w: 6, turn: 90, roof: 'tile' }, { type: 'house', x: -16.5, z: 17, w: 7, roof: 'tile', lit: false },
     // The market, shut for the night.
     { type: 'stall', x: 15.6, z: -5.8 }, { type: 'stall', x: 20, z: -5.6 }, { type: 'stall', x: 17.6, z: 4.6, turn: 180 }, { type: 'cart', x: 15.2, z: -2.0, turn: 14 },
-    { type: 'barrel', x: 13.2, z: -4.6 }, { type: 'barrel', x: 22.6, z: -4.4 }, { type: 'signpost', x: 9.4, z: 3.4, turn: -12 }, { type: 'well', x: -9.6, z: 5.6 },
+    { type: 'barrel', x: 22.6, z: -4.4 }, { type: 'signpost', x: 9.4, z: 3.4, turn: -12 }, { type: 'well', x: -9.6, z: 5.6 },
     { type: 'lanternLine', x: -7, z: 1.5, length: 7, turn: 90, count: 2 }, { type: 'lanternLine', x: 3.4, z: 1.4, length: 7, turn: 90, count: 2 }, { type: 'lanternLine', x: 22.6, z: 0.4, length: 7, turn: 90, count: 2 },
     // The river: a jetty, three moored boats, and the steps where the washing is done.
     { type: 'pier', x: 26.6, z: -9.6, length: 5 }, { type: 'boat', x: 29.4, z: -7.2, turn: 90, afloat: true }, { type: 'boat', x: 29.2, z: -2.2, turn: 90, afloat: true }, { type: 'boat', x: 29.0, z: 2.8, turn: 90, afloat: true }, { type: 'boat', x: 33.4, z: -12, turn: 74, afloat: true },
@@ -42,7 +42,7 @@ export default {
     // The square.
     { type: 'stand', x: 12, z: 6.6 }, { type: 'lantern', x: 8.2, z: 6.6 }, { type: 'lantern', x: 15.8, z: 6.6 }, { type: 'lantern', x: 3, z: 18.4 }, { type: 'lantern', x: 21, z: 18.2 }, { type: 'lantern', x: 22.4, z: 6.4 },
     { type: 'fence', x: 7.5, z: 19.4, length: 7, style: 'plain' }, { type: 'fence', x: 15.5, z: 19.4, length: 7, style: 'plain' }, { type: 'banner', x: 1.6, z: 6.8 },
-    ...[['crate', 23.4, -3.2], ['crate', 24.2, -3.6], ['jar', 18.2, -3.8], ['jar', 11.8, -2.2], ['crate', -6.8, -2.6], ['jar', 2.8, -2.8], ['jar', 3.4, -2.4], ['crate', 14.4, 4.9], ['jar', -20.6, 6.6]].map(([type, x, z]) => ({ type, x, z, size: type === 'jar' ? 0.62 : 0.75 })),
+    ...[['crate', 23.4, -3.2], ['crate', 24.2, -3.6], ['jar', 18.2, -3.8], ['crate', -6.8, -2.6], ['jar', 2.8, -2.8], ['jar', 3.4, -2.4], ['crate', 14.4, 4.9], ['jar', -20.6, 6.6]].map(([type, x, z]) => ({ type, x, z, size: type === 'jar' ? 0.62 : 0.75 })),
   ],
   clear: [{ x: -37, z: -4.5, w: 16, d: 9 }, { x: -27, z: -3, w: 9, d: 9 }, { x: 12, z: 12, w: 22, d: 14 }, { x: 26, z: 8, w: 7, d: 16 }, { x: -19, z: -4, w: 9, d: 4 }, { x: 18, z: -1, w: 16, d: 8 }],
   scatter: [

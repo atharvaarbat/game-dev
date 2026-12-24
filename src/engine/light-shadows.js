@@ -39,6 +39,7 @@ export class LightShadows {
       if (!s) return;
       const light = lights.find((l) => l.id === s.id);
       const keep = wanted.some((l) => l.id === s.id);
+      if (light) s.power = score(light);
       if (s.ready) s.weight = Math.max(0, Math.min(1, s.weight + (keep ? dt : -dt) / FADE));
       if (!light || (!keep && s.weight <= 0)) { this.slots[i] = null; return; }
       if (Math.hypot(...light.pos.map((v, k) => v - s.pos[k])) > MOVED) s.next = light.pos;
@@ -47,7 +48,7 @@ export class LightShadows {
       if (this.slots.some((s) => s?.id === l.id)) continue;
       const free = this.slots.indexOf(null);
       if (free < 0) break;
-      this.slots[free] = { id: l.id, pos: [...l.pos], next: l.pos, radius: l.radius, weight: 0, ready: false, age: 0 };
+      this.slots[free] = { id: l.id, pos: [...l.pos], next: l.pos, radius: l.radius, power: score(l), weight: 0, ready: false, age: 0 };
     }
   }
 

@@ -1,5 +1,5 @@
 import {
-  add, angleDelta, clamp, cross, damp, lerp, lookAt, mul, normalize, perspective, project, scale, smoothstep, sub,
+  add, angleDelta, clamp, cross, damp, dot, lerp, lookAt, mul, normalize, perspective, project, scale, smoothstep, sub,
 } from '../engine/math.js';
 import { Physics } from '../engine/physics.js';
 
@@ -12,6 +12,7 @@ const CHASE = {
   distance: 4.6, fov: rad(58), pivot: 1.5, side: 0.45, pitch: rad(13), minPitch: rad(-14), maxPitch: rad(68),
   sensitivity: 0.0024, idle: 1.4, follow: 1.7,
 };
+const FRAME = 1.6;                       // width to height that cutscenes are framed for
 const SWOOP = 0.9;                       // seconds to fly from one view to the other
 
 const around = (azimuth, pitch, d) => [Math.sin(azimuth) * Math.cos(pitch) * d, Math.sin(pitch) * d, Math.cos(azimuth) * Math.cos(pitch) * d];
@@ -42,6 +43,11 @@ export class GameCamera {
     this.reach = CHASE.distance;
     this.idle = 0;
     this.shift = [0, 0];                 // accumulated ground motion in pixels
+    this.jolt = 0;                       // shaking left over from a blow
+    this.clock = 0;
+    this.steady = false;                 // reduced motion: never shake
+    this.duel = 0;                       // 1 while a fight is framed from behind
+    this.bias = null;                    // someone to keep in the picture beside the hero: { pos, weight }
     this.aim();
   }
 
@@ -83,38 +89,78 @@ export class GameCamera {
 
   /** Film from a fixed place instead of following the hero: { eye, target, fov in degrees }. null goes back to him. */
   film(shot) {
-    if (!shot) { if (this.shot) { this.blend = this.chasing ? 1 : 0; this.size = null; } this.shot = null; return; }
+    this.leaving = null;
+    if (!shot) { if (this.shot) this.size = null; this.shot = null; return; }
     this.shot = shot;
     if (shot.cut) this.size = null;
+  }
+  /** Stop filming and fly to where the player's camera belongs, so a scene runs into play without a seam. */
+  release(seconds = 1.15) {
+    if (!this.shot) return;
+    this.leaving = { eye: this.eye, target: this.target, fov: this.fov, t: 0, time: seconds };
+    this.shot = null;
+  }
+  /** Knock the picture: 1 is a heavy blow. */
+  shake(force) { if (!this.steady) this.jolt = Math.max(this.jolt, force); }
+  /** Where a world point is on screen, in 0..1. Off screen or behind the lens, `angle` still says which way it lies. */
+  locate(p) {
+    const d = sub(p, this.eye), depth = dot(d, this.forward), t = Math.tan(this.fov / 2), aspect = this.aspect ?? 1.6;
+    const right = dot(d, this.right), up = dot(d, this.up), z = Math.max(1e-3, Math.abs(depth)), x = 0.5 + right / z / t / aspect / 2, y = 0.5 - up / z / t / 2;
+    const ahead = depth > 0.1;
+    // Behind the lens a projection flips, so the direction is taken from the camera's own axes.
+    return { x, y, ahead, inside: ahead && x > 0 && x < 1 && y > 0 && y < 1, angle: ahead ? Math.atan2((y - 0.5), (x - 0.5) * aspect) : Math.atan2(Math.max(0.35 * Math.abs(depth), -up), right) };
   }
 
   /** hero: { pos, vel, yaw, moving }. Hills lift the drone slowly; jumps and stairs do not. */
   update(dt, { pos, vel, yaw, moving }, physics, w, h) {
     const k = damp(5, dt);
-    this.focus[0] = lerp(this.focus[0], pos[0] + vel[0] * 0.22, k);
-    this.focus[2] = lerp(this.focus[2], pos[2] + vel[2] * 0.22, k);
+    const w2 = this.bias?.weight ?? 0, pull = [0, 2].map((i) => (this.bias ? clamp((this.bias.pos[i] - pos[i]) * w2, -2.4, 2.4) : 0));
+    this.focus[0] = lerp(this.focus[0], pos[0] + vel[0] * 0.22 + pull[0], this.bias ? k * 0.6 : k);
+    this.focus[2] = lerp(this.focus[2], pos[2] + vel[2] * 0.22 + pull[1], this.bias ? k * 0.6 : k);
     this.focus[1] = lerp(this.focus[1], physics.groundHeight(pos[0], pos[2]) + DRONE.look, damp(1.8, dt));
 
     // Leave the mouse alone while running and the camera drifts back behind the hero. The more
     // sideways he goes the more it turns; running at the camera does not flip it round.
     this.idle += dt;
-    if (this.chasing && moving && this.idle > CHASE.idle) {
+    if (this.chasing && moving && !this.bias && this.idle > CHASE.idle) {
       const off = angleDelta(this.azimuth, yaw + Math.PI);
       this.azimuth += clamp(Math.sin(off), -1, 1) * (Math.abs(off) > 2.6 ? 0 : 1) * CHASE.follow * dt;
       this.pitch = lerp(this.pitch, CHASE.pitch, damp(0.8, dt));
+    }
+    // In a fight he stands to one side of the picture and the enemy to the other, and the view swings round after them.
+    this.duel = lerp(this.duel, this.chasing && this.bias ? 1 : 0, damp(2.2, dt));
+    if (this.chasing && this.bias && this.idle > 0.9) {
+      const dx = pos[0] - this.bias.pos[0], dz = pos[2] - this.bias.pos[2];
+      if (Math.hypot(dx, dz) > 0.9) this.azimuth += angleDelta(this.azimuth, Math.atan2(dx, dz) + 0.42) * damp(1.9, dt);
     }
     const follow = damp(16, dt);
     this.pivot = this.pivot.map((v, i) => lerp(v, pos[i] + (i === 1 ? CHASE.pivot : 0), i === 1 ? damp(9, dt) : follow));
 
     if (this.shot) {
       const { eye, target, fov = 34, near = 0.12, far = 150 } = this.shot;
-      Object.assign(this, { eye, target, fov: rad(fov), near, far, blend: 1, forward: normalize(sub(target, eye)) });
-      this.right = normalize(cross(this.forward, [0, 1, 0]));
-      this.up = cross(this.right, this.forward);
+      // Shots are composed for a wide picture. In a narrower window the lens opens until as much fits from side to side.
+      const wide = clamp(FRAME / (w / h), 1, 2.4), lens = 2 * Math.atan(Math.tan(rad(fov) / 2) * wide);
+      Object.assign(this, { eye, target, fov: lens, near, far, view: 1 });
+      this.face();
     } else {
       this.blend = clamp(this.blend + ((this.chasing ? 1 : -1) * dt) / SWOOP, 0, 1);
       this.aim(physics, dt);
+      this.view = this.blend;
+      if (this.leaving) {
+        const from = this.leaving, u = clamp((from.t += dt) / from.time, 0, 1), s = u * u * u * (u * (u * 6 - 15) + 10), mix = (a, b) => a.map((v, i) => lerp(v, b[i], s));
+        this.eye = mix(from.eye, this.eye); this.target = mix(from.target, this.target); this.fov = lerp(from.fov, this.fov, s);
+        this.near = lerp(0.15, this.near, s ** 4); this.far = Math.max(150, this.far); this.view = Math.max(this.blend, 1 - s);
+        this.face();
+        if (u >= 1) this.leaving = null;
+      }
     }
+    this.clock += dt;
+    if (this.jolt > 0.002) {
+      const a = this.jolt * Math.hypot(...sub(this.target, this.eye)) * 0.011, x = Math.sin(this.clock * 71) * a, y = Math.sin(this.clock * 93 + 1) * a, by = add(scale(this.right, x), scale(this.up, y));
+      this.eye = add(this.eye, by); this.target = add(this.target, by);
+      this.jolt *= Math.exp(-dt * 9);
+    }
+    this.aspect = w / h;
 
     const old = this.size === `${w}x${h}` ? this.viewProj : null, anchor = this.anchor;
     this.size = `${w}x${h}`;
@@ -130,18 +176,26 @@ export class GameCamera {
     }
   }
 
+  /** Axes of the lens, from eye and target. */
+  face() {
+    this.forward = normalize(sub(this.target, this.eye));
+    this.right = normalize(cross(this.forward, [0, 1, 0]));
+    this.up = cross(this.right, this.forward);
+  }
+
   /** Work out eye, target and lens for the current mix of the two views. */
   aim(physics, dt = 0) {
     const t = smoothstep(0, 1, this.blend);
     const droneEye = add(this.focus, around(this.drone.azimuth, this.drone.pitch, this.drone.distance));
     // Look past his shoulder rather than at the back of his hat.
     const right = [Math.cos(this.azimuth), 0, -Math.sin(this.azimuth)], dir = around(this.azimuth, this.pitch, 1);
+    const far_ = lerp(CHASE.distance, 6.1, this.duel), aside = lerp(CHASE.side, 0.95, this.duel);
     if (physics && this.blend > 0) {
-      const free = clearDistance(physics, this.pivot, normalize(add(scale(dir, CHASE.distance), scale(right, CHASE.side))), CHASE.distance);
+      const free = clearDistance(physics, this.pivot, normalize(add(scale(dir, far_), scale(right, aside))), far_);
       this.reach = free < this.reach ? free : lerp(this.reach, free, damp(3, dt));       // duck in at once, ease back out
     }
-    const near = clamp(this.reach / CHASE.distance, 0, 1);
-    const chaseTarget = add(this.pivot, scale(right, CHASE.side * near)), chaseEye = add(chaseTarget, scale(dir, this.reach));
+    const near = clamp(this.reach / far_, 0, 1);
+    const chaseTarget = add(this.pivot, scale(right, aside * near)), chaseEye = add(chaseTarget, scale(dir, this.reach));
     const mix = (a, b) => a.map((v, i) => lerp(v, b[i], t));
     this.eye = mix(droneEye, chaseEye);
     this.target = mix(this.focus, chaseTarget);

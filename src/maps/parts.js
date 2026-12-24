@@ -4,10 +4,10 @@ import { add, cross, lerp, mul, normalize, rotY, rotZ, scale, sub, transformDir,
 // Architectural pieces shared by several catalog objects. All draw in local space.
 
 export const COLORS = {
-  stone: [0.52, 0.53, 0.60], darkStone: [0.30, 0.31, 0.37], paving: [0.52, 0.50, 0.50],
-  wood: [0.42, 0.33, 0.27], roof: [0.25, 0.29, 0.46], plaster: [0.55, 0.52, 0.50], thatch: [0.52, 0.42, 0.25],
-  paper: [1.0, 0.55, 0.22], fence: [0.42, 0.38, 0.72], red: [0.80, 0.20, 0.14], leaf: [0.24, 0.42, 0.36],
-  bamboo: [0.36, 0.50, 0.30], bannerA: [0.72, 0.13, 0.10], bannerB: [0.20, 0.26, 0.58],
+  stone: [0.48, 0.48, 0.47], darkStone: [0.28, 0.28, 0.30], paving: [0.48, 0.46, 0.45],
+  wood: [0.42, 0.33, 0.27], roof: [0.25, 0.27, 0.32], plaster: [0.56, 0.52, 0.46], thatch: [0.52, 0.42, 0.25],
+  paper: [1.0, 0.55, 0.22], fence: [0.20, 0.13, 0.11], red: [0.62, 0.12, 0.07], leaf: [0.21, 0.36, 0.15],
+  bamboo: [0.34, 0.46, 0.20], bannerA: [0.58, 0.08, 0.06], bannerB: [0.09, 0.14, 0.34],
 };
 export const LAMP = [2.6, 1.25, 0.45], WINDOW = [2.0, 0.95, 0.36];
 
@@ -19,14 +19,15 @@ export function bar(mb, a, b, w, h = w, ends = true) {
   const d = normalize(sub(b, a)), s = normalize(cross(d, Math.abs(d[1]) > 0.95 ? [0, 0, 1] : [0, 1, 0])), u = cross(s, d);
   const at = (p, i, j) => add(p, add(scale(s, (i * w) / 2), scale(u, (j * h) / 2)));
   const ring = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-  ring.forEach(([i, j], n) => {
-    const [k, l] = ring[(n + 1) % 4];
-    mb.quad(at(a, i, j), at(a, k, l), at(b, k, l), at(b, i, j));
+  return mb.along(d, () => {
+    ring.forEach(([i, j], n) => {
+      const [k, l] = ring[(n + 1) % 4];
+      mb.quad(at(a, i, j), at(a, k, l), at(b, k, l), at(b, i, j));
+    });
+    if (!ends) return;
+    mb.quad(at(a, -1, 1), at(a, 1, 1), at(a, 1, -1), at(a, -1, -1));
+    mb.quad(at(b, -1, -1), at(b, 1, -1), at(b, 1, 1), at(b, -1, 1));
   });
-  if (!ends) return mb;
-  mb.quad(at(a, -1, 1), at(a, 1, 1), at(a, 1, -1), at(a, -1, -1));
-  mb.quad(at(b, -1, -1), at(b, 1, -1), at(b, 1, 1), at(b, -1, 1));
-  return mb;
 }
 
 /** A few long thin leaves arching out from `c`, as on bamboo and ferns. */

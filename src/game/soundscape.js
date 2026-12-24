@@ -120,6 +120,9 @@ const CUES = {
   place(s) { s.engine.play('knock-wood', { gain: 0.35, bus: 'ui', echo: 0 }); },
   // ---------------------------------------------------------------- the story
   /** Suzu's bell. Nothing else in the game may ever sound like it. */
+  /** A weapon about to come down. */
+  tell(s, { pos }) { s.play('blade', pos, { gain: 0.30, rate: 1.7, range: 26 }); },
+  spit(s, { pos }) { s.play('splash-small', pos, { gain: 0.16, rate: 1.9 }); },
   bell(s, { pos, soft = 1 }) { for (const [delay, gain] of [[0, 0.75], [0.13, 0.5], [0.29, 0.62], [0.47, 0.3]]) s.play('chime', pos, { gain: gain * soft, rate: 2.15, delay, range: 60, vary: 0.02, echo: 1 }); },
   dig(s, { pos }) { s.play('step-dirt', pos, { gain: 0.9, rate: 0.62 }); s.play('knock-stone', pos, { gain: 0.14, rate: 0.8, delay: 0.05 }); },
   toss(s, { pos }) { s.play('step-dirt', pos, { gain: 0.6, rate: 0.8 }); s.play('cloth', pos, { gain: 0.3 }); },

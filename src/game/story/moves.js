@@ -19,6 +19,10 @@ const bowl = { ...sat, body: [0.14, 0, 0], L: [0.07, 1.20, 0.30], palmL: [-0.3, 
 const polish = { ...SEIZA, body: [0.10, 0, 0], head: [0.24, 0, 0], R: [-0.24, 1.12, 0.30], blade: [0.93, 0.20, 0.22], two: [0], palmL: [-0.2, -0.9, 0.2] };
 
 export const STORY_MOVES = {
+  // ------------------------------------------------------------ talking
+  /** Small things people do with their hands while they speak. */
+  speakA: { calm: true, legs: true, pace: 0.7, time: 2.1, cancel: 1.6, blend: 0.28, keys: [k(0, {}), k(0.45, { R: [-0.24, 1.12, 0.27], palmR: [0.5, 0.8, 0.1], body: [0.05, 0.05, 0], head: [0.05, 0, 0.02] }), k(0.85, { R: [-0.20, 1.17, 0.31], palmR: [0.4, 0.9, 0.1], body: [0.07, 0.06, 0], head: [0.09, 0, 0.02] }), k(1.35, { R: [-0.24, 1.10, 0.27], palmR: [0.6, 0.7, 0], body: [0.04, 0.03, 0], head: [0.02, 0, 0] }), k(2.1, {})] },
+  speakB: { calm: true, legs: true, pace: 0.7, time: 1.8, cancel: 1.4, blend: 0.28, keys: [k(0, {}), k(0.35, { head: [0.10, 0, -0.03], body: [0.05, -0.04, 0] }), k(0.75, { head: [-0.03, 0.05, 0.03], body: [0.01, -0.05, 0], L: [0.27, 1.05, 0.17], palmL: [-0.6, 0.5, 0.2] }), k(1.2, { head: [0.05, 0, 0], body: [0.03, -0.02, 0], L: [0.27, 1.03, 0.14], palmL: [-0.7, 0.3, 0.2] }), k(1.8, {})] },
   // ------------------------------------------------------------ the grave
   /** Leaning on the spade between strokes. */
   spadeRest: { ...calm, time: 4, loop: [0.4, 3.6], blend: 0.35, on: [[0.01, 'take spade']], keys: [k(0, spadeUp), ...still([0.4, 2.0, 3.6], { ...spadeUp, head: [0.16, 0, 0] })] },
@@ -38,8 +42,8 @@ export const STORY_MOVES = {
   /** Up on the toes, taking something off a nail. */
   reach: { ...calm, time: 1.5, cancel: 1.2, blend: 0.15, on: [[0.7, 'wood']], keys: [k(0, {}), k(0.45, { hip: [0, 0.05, 0], R: [-0.10, 1.64, 0.32], palmR: [0.3, 0, 0.9], fingers: [0.8], fL: [0.10, 0.02, 0, 0.5], fR: [-0.10, 0, 0, 0.5], head: [-0.2, 0, 0] }), k(0.75, { hip: [0, 0.05, 0], R: [-0.08, 1.60, 0.30], palmR: [0.3, 0, 0.9], fingers: [0.4], fL: [0.10, 0.02, 0, 0.5], fR: [-0.10, 0, 0, 0.5], head: [-0.2, 0, 0] }), k(1.5, {})] },
   /** Holding someone by the wrist, arm out straight. */
-  hold: { ...calm, legs: true, time: 3, loop: [0.25, 2.75], blend: 0.12, keys: [k(0, {}), ...still([0.25, 1.5, 2.75], { R: [-0.10, 1.26, 0.50], palmR: [0.9, -0.2, 0.2], body: [0.06, 0.16, 0] })] },
-  caught: { ...calm, legs: true, time: 3, loop: [0.2, 2.6], blend: 0.1, keys: [k(0, seized), ...[0.2, 0.8, 1.4, 2.0, 2.6].map((t, i) => k(t, seized, { body: [-0.10 - (i % 2) * 0.05, (i % 2) * 0.14 - 0.07, 0.05] }))] },
+  hold: { ...calm, legs: true, time: 3, loop: [0.25, 2.75], blend: 0.22, out: 0.45, keys: [k(0, {}), ...still([0.25, 1.5, 2.75], { R: [-0.10, 1.26, 0.50], palmR: [0.9, -0.2, 0.2], body: [0.06, 0.16, 0] })] },
+  caught: { ...calm, legs: true, time: 3, loop: [0.2, 2.6], blend: 0.2, out: 0.4, keys: [k(0, seized), ...[0.2, 0.8, 1.4, 2.0, 2.6].map((t, i) => k(t, seized, { body: [-0.10 - (i % 2) * 0.05, (i % 2) * 0.14 - 0.07, 0.05] }))] },
   /** Something small held up close to read, in the left hand. */
   tally: { ...calm, legs: true, time: 3, loop: [0.4, 3.0], blend: 0.25, keys: [k(0, {}), ...[0.4, 1.25, 2.1, 3.0].map((t, i) => k(t, { L: [0.06, 1.25, 0.30], palmL: [-0.3, 0.9, -0.2], R: [-0.03 + (i % 2) * 0.03, 1.29, 0.31], palmR: [0.5, -0.3, 0.6], head: [0.26, (i % 2) * 0.10 - 0.05, 0] }))] },
 

@@ -243,10 +243,10 @@ function scatterGrass(def, terrain, objects, rand) {
   const open = (x, z, gap) => terrain.shore(x, z) > 0.3 && !terrain.onFloor(x, z) && terrain.pathGap(x, z) > gap && !plots.some((p) => plotDistance(p, x, z) < 0.1);
   const short = [], reeds = [];
   const spot = () => [x0 - 3 + rand() * w, z0 - 3 + rand() * d];
-  for (let i = 0; i < 9000 * per * def.grass.short; i++) {
+  for (let i = 0; i < 21000 * per * def.grass.short; i++) {
     const [x, z] = spot(), look = [rand(), rand(), rand(), rand()];
     if (noise2(x * 0.3 + 50, z * 0.3 + 50) < 0.28 || !open(x, z, 0.1)) continue;
-    short.push(x, terrain.height(x, z), z, 0.14 + look[0] * 0.3, look[1] * 6.28, 0.7 + look[2] * 0.6, look[3], 0);
+    short.push(x, terrain.height(x, z), z, 0.10 + look[0] ** 1.6 * 0.30, look[1] * 6.28, 0.7 + look[2] * 0.6, look[3], 0);
   }
   for (let i = 0; i < 9000 * per * def.grass.reeds; i++) {
     const [x, z] = spot(), look = [rand(), rand(), rand(), rand()], s = terrain.shore(x, z);

@@ -4,9 +4,8 @@ import { Hangings } from './hangings.js';
 import { Koi } from './koi.js';
 import { Props } from './props.js';
 
-/** One grass tuft: three blades, as flat xyz triangles. */
-const BLADES = [
-  -0.10, 0, 0, 0.0, 0, 0.02, -0.13, 1, 0.05, -0.02, 0, -0.06, 0.08, 0, -0.04, 0.12, 0.85, -0.12, 0.02, 0, 0.05, 0.11, 0, 0.02, 0.02, 0.92, 0.14];
+/** One grass tuft: two crossed cards that carry a picture of many blades, as flat xyz triangles. */
+const BLADES = [[1, 0], [0, 1]].flatMap(([x, z]) => [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 0], [0.5, 1], [-0.5, 1]].flatMap(([s, y]) => [s * x, y, s * z]));
 
 /** A map brought to life: its geometry on the GPU plus everything in it that moves. */
 export class Level {

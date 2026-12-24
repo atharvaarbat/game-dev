@@ -25,12 +25,12 @@ The game opens on **The Eighth Name**, a samurai story in ten episodes. Episode 
 | 1 - 9 | Bow, sit, pray, lie down, drink, name tags, pick up, talk, hat. Walking ends them |
 | Mouse | Look around in the view from behind. Click to capture the mouse, Esc to free it |
 | C | Switch between the high view and the view behind the hero |
-| F | Switch the picture style: ASCII or painted (also in the map menu) |
+| F | Switch the picture style: ASCII, painted or plain 3D (also in the map menu) |
 | M | Choose a map, or generate a random one |
 | E | Outside the story, edit the map: click to place, right-click to remove, Q to turn |
 | R | Start or stop the rain or snow |
 | N | Sound on or off (volume is in the map menu) |
-| V | Show the 3D image underneath the ASCII |
+| V | Plain 3D on and off |
 | [ and ] | Glyph size |
 | H | Hide the controls hint |
 
@@ -38,11 +38,11 @@ The game opens on **The Eighth Name**, a samurai story in ten episodes. Episode 
 
 1. **Shadow maps**: one for the moon, plus cube maps for the four lanterns that matter most to the
    hero. The static level is cached; moving objects are added each frame.
-2. **3D scene**: moon, up to 12 lamps, glow in damp air, light through cloth and leaves, and
-   lamp reflections in water. Outputs lit color, normals, material id and depth, in perspective.
-   Every material shapes a small height field (tile courses, stone joints, plaster cracks, bark), and the light
-   falls on those bumps. A **contact shading** pass (`OCCLUSION_FS`) then darkens corners, eaves and the ground
-   under things.
+2. **3D scene** (`scene.js`): moon, up to 12 lamps, glow in damp air, light through cloth and leaves. Outputs
+   linear light, normals, material id and depth, in perspective. `surfaces.js` gives every material its photo texture,
+   bumps, roughness and shine, over layouts that follow the shape (tile courses, stone joints, puddles). `finish.js`
+   then darkens corners and contacts, adds what water and wet ground mirror, and develops the light into a picture.
+   See [Making things look real](docs/making-things-look-real.md). **Plain 3D** shows this picture as it is.
 3. **Cells**: each character cell reads 4x6 samples and folds them into 2x3 zones. The glyph
    whose ink best matches those zones, in density and in layout, wins. Sobel over depth and
    normals swaps silhouettes for `| / - \`. This runs twice: a large grid for the world and a
@@ -120,6 +120,8 @@ list it in `src/game/sounds.js`.
 - `src/game/story/episode1.js`: the episode, as nine short scripts. `setup` puts everyone in place; `run` yields what it waits for. The next episode is another file like it.
 - `director.js` runs the scripts, and handles skipping and starting a lost fight again. The rules for writing one are at its top.
 - `stage.js`: what a script can use: people, small things, camera shots, dialogue, light, fights.
+- `captions.js` cuts speech into readable captions and lists the sounds that are written out. Captions can be turned down in the map menu.
+- `docs/story/making-an-episode.md` is the checklist for the next episode.
 - `actor.js` walks people along routes. `combat.js` holds health and what enemies do; the numbers for difficulty are at its top.
 - `moves.js`: movements only scenes need. `screen.js`: words on screen.
 - Its places are in `src/maps/story/`, the townsfolk and hired men in `src/game/cast/townsfolk.js`.

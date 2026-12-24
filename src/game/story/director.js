@@ -65,8 +65,8 @@ export class Director {
     if (!this.gen) return;
     if (this.failed) {
       this.failed.wait -= dt;
-      if (this.failed.wait <= 0) this.enter(this.part, true);
-      return;
+      if (this.failed.wait > 0) return;
+      this.enter(this.part, true);
     }
     // Many steps can happen at once while skipping, but a script that never waits is a mistake.
     for (let n = 0; n < 20000; n++) {
@@ -74,7 +74,12 @@ export class Director {
       dt = 0;
       const { done, value } = this.gen.next();
       if (!this.gen) return;             // the script itself ended the story
-      if (done) return this.finish();
+      if (done) {
+        // The next part begins in this same frame, or its first picture would come one frame late.
+        this.finish();
+        if (!this.gen) return;
+        continue;
+      }
       this.pending = value;
     }
     throw new Error(`Part "${this.part.id}" never waits for anything`);

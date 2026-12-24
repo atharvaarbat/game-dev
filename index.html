@@ -55,18 +55,32 @@
   #story-pain { position: absolute; inset: 0; box-shadow: inset 0 0 22vh #a01c10; opacity: 0; }
   #story-pain.on { animation: pain .7s ease-out; }
   @keyframes pain { 0% { opacity: .75; } 100% { opacity: 0; } }
-  #story-line { position: absolute; left: 50%; bottom: 11vh; width: max-content; max-width: min(62ch, 88vw); transform: translateX(-50%); margin: 0; padding: 10px 16px; background: #030406d9; color: #ecdcc4; font-size: clamp(15px, 1.25vw, 20px); line-height: 1.5; text-wrap: balance; }
-  #story-line b { display: block; color: #f0a552; font-size: .82em; }
-  #story-line.told { color: #b9b5c6; font-style: italic; }
+  #story-line { position: absolute; left: 50%; bottom: 11.5vh; transform: translateX(-50%); margin: 0; padding: 8px 18px 10px; background: #030406b8; color: #f6ecdc; font: 600 clamp(18px, 1.5vw, 30px)/1.38 "Segoe UI", "Helvetica Neue", Arial, sans-serif; text-align: center; text-shadow: 0 0 3px #000, 0 1px 2px #000; white-space: nowrap; }
+  #story-line b { display: block; font-size: .74em; line-height: 1.35; }
+  #story-line i { display: block; font-style: normal; }
+  #story-line.told i { font-style: italic; color: #cfcbda; }
   #story-line.told b { display: none; }
+  #story-line[data-way=left] b::before { content: "◀  "; }
+  #story-line[data-way=right] b::after { content: "  ▶"; }
+  #story-sound { position: absolute; left: 50%; bottom: calc(11.5vh + clamp(18px, 1.5vw, 30px) * 4.6); transform: translateX(-50%); margin: 0; padding: 3px 12px 4px; background: #03040699; color: #d3cfdd; font: 400 clamp(15px, 1.15vw, 23px)/1.4 "Segoe UI", "Helvetica Neue", Arial, sans-serif; text-shadow: 0 0 3px #000; white-space: nowrap; }
   #story-card { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; color: #ecdcc4; text-shadow: 0 0 18px #030406, 0 0 5px #030406; }
   #story-card h1 { order: 2; margin: 6px 0 0; font-size: clamp(26px, 4.2vw, 58px); font-weight: 700; line-height: 1.15; text-wrap: balance; }
   #story-card p { margin: 0; color: #f0a552; }
   #story-card small { order: 3; margin-top: 18px; font-size: 1em; color: #b9b5c6; }
-  #story-prompt { position: absolute; left: 50%; bottom: 20vh; transform: translateX(-50%); margin: 0; padding: 6px 12px; background: #030406d9; color: #ecdcc4; white-space: nowrap; }
+  #story-prompt { position: absolute; left: 50%; bottom: 2.2vh; transform: translateX(-50%); margin: 0; padding: 4px 12px; background: #030406d9; color: #ecdcc4; white-space: nowrap; }
   #story kbd { font: inherit; font-weight: 700; color: #f0a552; }
   #story-goal { position: absolute; left: 50%; top: 22px; transform: translateX(-50%); width: max-content; max-width: 88vw; margin: 0; padding: 6px 12px; background: #030406b0; color: #ecdcc4; text-align: center; }
-  #story-mark { position: absolute; width: 12px; height: 12px; margin: -6px; border: 2px solid #f0a552; background: #030406; transform: rotate(45deg); }
+  #story-mark { position: absolute; left: 0; top: 0; width: 0; height: 0; color: #ecdcc4; font-size: 14px; will-change: transform; }
+  #story-mark svg { position: absolute; left: -11px; top: -24px; width: 22px; height: 24px; overflow: visible; fill: #f0a552; stroke: #030406; stroke-width: 2.5; stroke-linejoin: round; paint-order: stroke; }
+  #story-mark span { position: absolute; bottom: 28px; left: 0; transform: translateX(-50%); padding: 1px 7px; background: #030406d0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #story-mark.pin svg { animation: bob 1.5s ease-in-out infinite alternate; }
+  @keyframes bob { to { transform: translateY(-5px); } }
+  #story-mark.edge svg { top: -12px; transform: rotate(calc(var(--way) - 90deg)); }
+  #story-mark.edge span { bottom: auto; top: 18px; }
+  #story-mark kbd { display: none; }
+  #story-mark.close svg { display: none; }
+  #story-mark.close span { bottom: 8px; left: 14px; transform: none; padding: 5px 11px; font-size: 16px; }
+  #story-mark.close kbd { display: block; position: absolute; bottom: 8px; right: -10px; padding: 5px 10px; background: #f0a552; color: #14100a !important; font-size: 16px; }
   #story-vitals { position: absolute; left: 24px; bottom: 24px; display: flex; gap: 5px; }
   #story-vitals i { width: 9px; height: 26px; background: #d8452e; transform: skewX(-12deg); }
   #story-vitals i.gone, #story-foe i.gone { background: #2a2b37; }
@@ -86,7 +100,7 @@
   #opening output { display: none; }
   #opening.loading div { display: none; }
   #opening.loading output { display: block; width: min(400px, 82vw); padding-top: 10px; color: #b9b5c6; border-top: 2px solid; border-image: linear-gradient(90deg, #f0a552 calc(var(--done, 0) * 100%), #2a2b37 0) 1; }
-  @media (prefers-reduced-motion: reduce) { #story::before, #story::after { transition: none; } #story-pain.on { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { #story::before, #story::after { transition: none; } #story-pain.on, #story-mark.pin svg { animation: none; } }
 </style>
 </head>
 <body>
@@ -99,10 +113,11 @@
   <div id="story-black"></div>
   <div id="story-pain"></div>
   <div id="story-card" hidden><h1></h1><p></p><small></small></div>
+  <p id="story-sound" hidden></p>
   <p id="story-line" aria-live="polite" hidden><b></b><span></span></p>
   <p id="story-prompt" hidden><kbd>E</kbd> <span></span></p>
   <p id="story-goal" aria-live="polite" hidden></p>
-  <div id="story-mark" hidden></div>
+  <div id="story-mark" hidden><kbd>E</kbd><svg viewBox="0 0 22 24" aria-hidden="true"><path d="M11 23 1.5 3.5 11 8l9.5-4.5z"/></svg><span></span></div>
   <div id="story-vitals" role="img" hidden></div>
   <div id="story-foe" hidden><b></b><div></div><span></span></div>
   <p id="story-skip" hidden>Hold <kbd>Enter</kbd> to skip</p>
@@ -135,7 +150,10 @@
     <button>Generate</button>
   </form>
   <h2 class="later">Picture</h2>
-  <label>Style <select id="style"><option value="ascii">ASCII characters</option><option value="painted">Painted</option></select></label>
+  <label>Style <select id="style"><option value="ascii">ASCII characters</option><option value="painted">Painted</option>
+        <option value="plain">Plain 3D</option></select></label>
+  <h2 class="later">Captions</h2>
+  <label>Show <select id="captions"><option value="all">Speech and sounds</option><option value="speech">Speech only</option><option value="off">Off</option></select></label>
   <h2 class="later">Sound</h2>
   <label class="slide">Volume <input id="volume" type="range" min="0" max="1" step="0.05"></label>
 </dialog>
