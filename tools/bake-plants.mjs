@@ -8,7 +8,7 @@
  *
  * What it does to a plant:
  *   grass, weeds  every blade is thinned out by itself, then fewer and wider blades are kept for each plainer version
- *   trees, bushes trunk and boughs are simplified. The leaves, up to 70,000 of them, are grouped into clumps; a few
+ *   trees, bushes trunk and boughs are simplified, twigs are drawn anew as tubes that start on the wood they grow from. The leaves, up to 70,000 of them, are grouped into clumps; a few
  *                 clumps are photographed, and the crown is rebuilt from those pictures on cards where the clumps were
  *   everything    from far away a plant is a picture of itself on two crossed cards
  *
@@ -109,6 +109,48 @@ function pieces({ pos, index }) {
     for (const i of list) { const p = at(i); if (p[1] < low[1]) low = p; }
     return { index: Uint32Array.from(list), area, mid: mid.map((v) => v / (area || 1)), low };
   });
+}
+const thirds = (index, pos) => Array.from({ length: index.length / 3 }, (_, t) => [0, 1, 2].map((k) => { const v = index[t * 3 + k] * 3; return [pos[v], pos[v + 1], pos[v + 2]]; }));
+/**
+ * A skin without seams: corners at the same place count as one, so that thinning it out never tears it open. `unweld`
+ * then finds each corner a place in the picture again, keeping the three of a triangle close together there.
+ */
+function weld({ pos, uv, index }) {
+  const known = new Map(), twins = [], one = Uint32Array.from({ length: pos.length / 3 }, (_, i) => {
+    const key = [0, 1, 2].map((k) => Math.round(pos[i * 3 + k] * 5000)).join();
+    if (!known.has(key)) { known.set(key, i); twins[i] = []; }
+    twins[known.get(key)].push(i);
+    return known.get(key);
+  });
+  const out = [];
+  for (let i = 0; i < index.length; i += 3) { const t = [one[index[i]], one[index[i + 1]], one[index[i + 2]]]; if (t[0] !== t[1] && t[1] !== t[2] && t[2] !== t[0]) out.push(...t); }
+  const apart = (a, b) => Math.hypot(uv[a * 2] - uv[b * 2], uv[a * 2 + 1] - uv[b * 2 + 1]);
+  const unweld = (list) => {
+    const back = [];
+    for (let i = 0; i < list.length; i += 3) {
+      let best = null, least = 1e9;
+      for (const a of twins[list[i]]) for (const b of twins[list[i + 1]]) for (const c of twins[list[i + 2]]) { const d = apart(a, b) + apart(b, c) + apart(c, a); if (d < least) { least = d; best = [a, b, c]; } }
+      back.push(...best);
+    }
+    return Uint32Array.from(back);
+  };
+  return { index: Uint32Array.from(out), unweld };
+}
+/** The line through the middle of a twig, in `n` stretches: { p, r, v }, v being a corner of the mesh close by. */
+function middle(index, pos, n) {
+  const corners = [...new Set(index)], P = corners.map((v) => [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]]), c = P.reduce((t, p) => add(t, p, 1 / P.length), [0, 0, 0]);
+  const far = (from) => P.reduce((b, p) => (Math.hypot(...sub(p, from)) > Math.hypot(...sub(b, from)) ? p : b), P[0]), one = far(c), two = far(one), way = norm(sub(two, one)), long = Math.hypot(...sub(two, one));
+  const rings = Array.from({ length: n + 1 }, () => []);
+  P.forEach((p, i) => rings[Math.max(0, Math.min(n, Math.round((dot(sub(p, one), way) / long) * n)))].push(i));
+  return rings.filter((r) => r.length).map((r) => { const p = r.reduce((t, i) => add(t, P[i], 1 / r.length), [0, 0, 0]), off = r.map((i) => { const d = sub(P[i], p); return Math.hypot(...sub(d, way.map((v) => v * dot(d, way)))); }).sort((a, b) => a - b); return { p, r: Math.max(0.004, off[off.length >> 1]), v: corners[r[0]] }; });
+}
+/** A three-sided tube along such a line, as triangles of { p, n, uv }. Its bark is taken from the twig it stands for. */
+function tube(line, { uv }) {
+  const rings = line.map(({ p, r }, i) => {
+    const d = norm(sub(line[Math.min(line.length - 1, i + 1)].p, line[Math.max(0, i - 1)].p)), a = norm(cross(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), b = cross(d, a), base = [uv[line[0].v * 2], uv[line[0].v * 2 + 1]];
+    return [0, 1, 2, 3].map((k) => { const t = (k / 3) * Math.PI * 2, n = add(a.map((v) => v * Math.cos(t)), b, Math.sin(t)); return { p: add(p, n, i === line.length - 1 ? r * 0.5 : r), n, uv: [base[0] + k * 0.02, base[1] + i * 0.05] }; });
+  });
+  return rings.slice(1).flatMap((up, i) => [0, 1, 2].flatMap((k) => { const lo = rings[i]; return [[lo[k], lo[k + 1], up[k + 1]], [lo[k], up[k + 1], up[k]]]; }));
 }
 function simplify(index, pos, triangles) {
   if (index.length / 3 <= triangles) return index;
@@ -283,22 +325,59 @@ function tree(name, kind, id, node, { leaf, clumps, bark, coats = {}, bare = fal
   // Tens of thousands of needles say as much about the shape of the crown as hundreds of thousands.
   const all = every.length > 60000 ? every.filter(() => rand() < 60000 / every.length) : every;
   const points = all.map((l) => at(l.piece.mid)), centre = points.reduce((s, p) => add(s, p, 1 / points.length), [0, 0, 0]), high = points.reduce((m, p) => Math.max(m, p[1]), -1e9), stem = points.reduce((m, p) => Math.min(m, p[1]), 1e9);
-  // Boughs: every bit of wood gets triangles by its size, and twigs that the leaf clumps hide are left out.
-  const timber = (triangles) => {
-    const m = new Model(), bits = wood.flatMap((mesh) => { const layer = mesh.material.layer(); return pieces(mesh).map((piece) => ({ mesh, piece, layer })); }).filter((b) => b.piece.low[1] > -1 && b.piece.mid[1] > cut).sort((a, b) => b.piece.area - a.piece.area), sum = bits.reduce((s, b) => s + b.piece.area, 0);
-    let left = triangles;
-    for (const { mesh, piece, layer } of bits) {
-      if (left < 8) break;
-      const share = Math.max(8, Math.min((triangles * piece.area) / sum * 1.6, left)), index = simplify(piece.index, mesh.pos, share);
-      left -= index.length / 3;
-      m.add(mesh, index, layer, at, (n) => n, (p) => Math.max(0, p[1] / high) ** 2 * 0.10, null, true);
+  // Boughs: every bit of wood gets triangles by its size. One that touches nothing kept so far is left out with whatever carried it.
+  const bits = wood.flatMap((mesh) => { const layer = mesh.material.layer(), skin = weld(mesh); return pieces({ pos: mesh.pos, index: skin.index }).map((piece) => ({ mesh, piece, layer, skin })); }).filter((b) => b.piece.low[1] > -1 && b.piece.mid[1] > cut).sort((a, b) => b.piece.area - a.piece.area), sum = bits.reduce((t, b) => t + b.piece.area, 0);
+  const timber = (triangles, least = 6) => {
+    // JOIN: how near a twig must come to wood that is drawn. It is then led right up to it.
+    const m = new Model(), kept = new Map(), JOIN = 0.09, cell = (p) => p.map((v) => Math.floor(v / JOIN)), keep = (p) => { const k = cell(p).join(); if (!kept.has(k)) kept.set(k, []); kept.get(k).push(p); };
+    const nearest = (p) => {
+      let best = null, least_ = JOIN;
+      const [a, b, c] = cell(p);
+      for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) for (const q of kept.get([a + x, b + y, c + z].join()) ?? []) { const d = Math.hypot(...sub(p, q)); if (d < least_) { least_ = d; best = q; } }
+      return best && { q: best, d: least_ };
+    };
+    let left = triangles, waiting = bits;
+    for (let round = 0; round < 6 && waiting.length; round++) {
+      const later = [];
+      for (const bit of waiting) {
+        const { mesh, piece, layer, skin } = bit, sway = (p) => Math.max(0, p[1] / high) ** 2 * 0.10;
+        if (left < least) break;
+        const share = Math.max(least, Math.min((triangles * piece.area) / sum * 1.5, left));
+        if (kept.size && piece.index.length / 3 < 1500) {
+          // Thinning out a twig flattens it until parts of it cannot be seen, so it is drawn anew as a tube along its middle.
+          let line = middle(piece.index, mesh.pos, Math.max(2, Math.min(6, Math.round(share / 6))));
+          const ends = [nearest(line[0].p), nearest(line.at(-1).p)];
+          if (ends[1] && (!ends[0] || ends[1].d < ends[0].d)) { line = line.reverse(); ends.reverse(); }
+          if (!ends[0]) { later.push(bit); continue; }
+          line[0] = { ...line[0], p: ends[0].q };
+          const tris = tube(line, mesh);
+          left -= tris.length;
+          m.tris.push(...tris.map((t) => t.map(({ p, n, uv }) => ({ p: at(p), n, uv, flex: sway(at(p)), layer, wood: true }))));
+          for (let k = 1; k < line.length; k++) for (let u = 0; u <= 8; u++) keep(line[k - 1].p.map((v, c) => v + ((line[k].p[c] - v) * u) / 8));
+          continue;
+        }
+        const index = simplifier.simplify(piece.index, mesh.pos, 3, Math.round(share) * 3, 1, ['Permissive'])[0];
+        // Thinning may part a bough from its trunk, so every piece of what came out has to touch too.
+        let some = false;
+        for (const bough of index.length ? pieces({ pos: mesh.pos, index }).sort((a, b) => b.area - a.area) : []) {
+          const drawn = thirds(bough.index, mesh.pos).flatMap(([a, b, c]) => { const n = Math.max(4, Math.min(40, Math.ceil(Math.max(Math.hypot(...sub(a, b)), Math.hypot(...sub(b, c)), Math.hypot(...sub(a, c))) / 0.04))), out = []; for (let u = 0; u <= n; u++) for (let v = 0; v <= n - u; v++) out.push(a.map((q, x) => q + ((b[x] - q) * u + (c[x] - q) * v) / n)); return out; });
+          if (kept.size && !drawn.some((p) => nearest(p)?.d < 0.03)) continue;
+          some = true;
+          left -= bough.index.length / 3;
+          drawn.forEach(keep);
+          m.add(mesh, skin.unweld(bough.index), layer, at, (n) => n, sway, null, true);
+        }
+        if (!some) later.push(bit);
+      }
+      if (later.length === waiting.length) break;
+      waiting = later;
     }
     return m;
   };
   const reach = (y) => { let r = 0, n = 0; for (const { pos } of wood) for (let i = 0; i < pos.length; i += 3) if (Math.abs(pos[i + 1] - y) < 0.12) { const d = Math.hypot(pos[i] - mid[0], pos[i + 2] - mid[2]); if (d < 1.2) { r = Math.max(r, 0); n++; r += (d - r) / n; } } return r; };
   const trunk = wood.length ? Math.max(reach(0.5), reach(0.9)) : 0;
   const versions = clumps.map((count) => kmeans(points, count));
-  // Photograph four typical clumps and lay them out two by two.
+  // Stray tufts far out would hang in the air as stretched cards, so they are left out. Photograph four typical clumps and lay them out two by two.
   const sheet = new Float32Array(LAYER * 2 * LAYER * 2 * 4), H = LAYER, frames = versions.map((groups) => groups.map((g) => {
     const corners = g.members.flatMap((i) => { const { mesh, piece } = all[i]; return [...piece.index].filter((_, k) => k % 3 === 0).map((v) => at([mesh.pos[v * 3], mesh.pos[v * 3 + 1], mesh.pos[v * 3 + 2]])); });
     const c = corners.reduce((s, p) => add(s, p, 1 / corners.length), [0, 0, 0]);
@@ -308,7 +387,10 @@ function tree(name, kind, id, node, { leaf, clumps, bark, coats = {}, bare = fal
     if (dot(up, out) < 0) up = up.map((v) => -v);
     const half = (axis) => { const d = corners.map((p) => Math.abs(dot(sub(p, c), axis))).sort((x, y) => x - y); return d[Math.floor(d.length * 0.97)] * 1.04; };
     return { c, up, right, w: half(right) * 2, h: half(up) * 2, g };
-  }));
+  }).filter((f, _, all) => f.g.members.length > (all.reduce((n, q) => n + q.g.members.length, 0) / all.length) * 0.12 && Math.min(f.w, f.h) > Math.max(f.w, f.h) * 0.22)).map((list) => {
+    const gaps = list.map((f) => Math.min(...list.filter((q) => q !== f).map((q) => Math.hypot(...sub(q.c, f.c))))), usual = [...gaps].sort((x, y) => x - y)[gaps.length >> 1];
+    return list.map((f, i) => ({ ...f, gap: gaps[i] / usual })).filter((f) => f.gap < 1.9);
+  });
   const typical = [...frames[0]].sort((a, b) => b.g.members.length - a.g.members.length).filter((f) => f.w > f.h * 0.35), picks = [0.12, 0.25, 0.4, 0.55].map((t) => typical[Math.floor(typical.length * t)]);
   picks.forEach((f, i) => {
     const m = new Model();
@@ -330,9 +412,11 @@ function tree(name, kind, id, node, { leaf, clumps, bark, coats = {}, bare = fal
     const side = norm(cross(f.right, f.up)), deep = Math.max(f.w * 0.7, f.h * 0.4);
     card(f.right, f.up, f.w * spread, f.h * spread);
     card(side, f.up, deep * spread, f.h * spread);
+    // Two cards seen from their end are a cross. In the thick of the crown nobody can tell; a tuft that stands out gets a third.
+    if (f.gap > 1.12) card(f.right, side, f.w * spread, Math.max(deep, f.w * 0.8) * spread);
   });
   for (const [suffix, layer] of Object.entries(coatOf)) if (suffix || own) finish(name + suffix, kind, versions.map((_, i) => { const m = timber(bark[i]); crown(m, frames[i], layer); return m; }), { trunk, group: kind });
-  if (bare) finish(`${name}_bare`, kind, bark.map((n) => timber(n * 1.5)), { trunk, group: kind });
+  if (bare) finish(`${name}_bare`, kind, bark.map((n, i) => timber(n * 1.5, [30, 14][i])), { trunk, group: kind });
 }
 
 // ---------------------------------------------------------------- the garden

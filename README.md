@@ -39,7 +39,7 @@ The game opens on **The Eighth Name**, a samurai story in ten episodes. Episode 
 1. **Shadow maps**: three for the sun or moon, one inside the other, the smallest sharp enough for fingers, with edges
    that soften with distance; plus cube maps for the four lanterns that matter most to the hero. The static level is
    cached; moving objects are added each frame.
-2. **3D scene** (`scene.js`): moon, up to 12 lamps, glow in damp air, light through cloth and leaves. Outputs
+2. **3D scene** (`scene.js`): moon, every lamp in the picture (up to 32), glow in damp air, light through cloth and leaves. Outputs
    linear light, normals, material id and depth, in perspective. `surfaces.js` gives every material its photo texture,
    bumps, roughness and shine, over layouts that follow the shape (tile courses, stone joints, puddles). `finish.js`
    then darkens corners and contacts, adds what water and wet ground mirror, and develops the light into a picture.

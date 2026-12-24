@@ -29,7 +29,7 @@ export default {
     { type: 'hut', x: -27.4, z: -7.6 }, { type: 'woodpile', x: -23.4, z: -7.6, turn: 90 }, { type: 'tree', x: -45, z: -1, kind: 'dead', h: 6.5 }, { type: 'tree', x: -31, z: -11, kind: 'pine', h: 7 },
     // The street. The roofs of the first three houses are the way Suzu runs.
     { type: 'ramp', x: -19.4, z: -4.0, length: 6.4, rise: 3.25 },
-    { ...HOMES, x: -12, z: -6.4, w: 7, walk: true }, { ...HOMES, x: -2, z: -6.4, w: 7, walk: true }, { ...HOMES, x: 8, z: -6.4, w: 7, walk: true },
+    { ...HOMES, x: -12, z: -6.4, w: 7 }, { ...HOMES, x: -2, z: -6.4, w: 7 }, { ...HOMES, x: 8, z: -6.4, w: 7 },
     { type: 'house', x: -17, z: -16, w: 7, roof: 'thatch' }, { ...HOMES, x: -5.5, z: -16.5, w: 8, lit: false }, { type: 'house', x: 6, z: -16.5, w: 7, roof: 'thatch' }, { ...HOMES, x: 18, z: -16, w: 8 },
     { type: 'house', x: -17.5, z: 9, w: 6, roof: 'thatch' }, { type: 'house', x: -3.8, z: 10.6, w: 6, turn: 90, roof: 'tile' }, { type: 'house', x: -16.5, z: 17, w: 7, roof: 'tile', lit: false },
     // The market, shut for the night.

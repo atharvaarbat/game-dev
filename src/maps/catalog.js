@@ -35,17 +35,6 @@ function basket(mb, rand, x, y, z, r, color) {
   }
 }
 
-/** Colliders that follow a tiled gable roof, in strips low enough to walk up. */
-export const roofHeight = (y, hz, rise, z) => y + rise * Math.max(0, 1 - Math.abs(z) / hz) ** 1.35;
-function roofSteps(k, y, hx, hz, rise) {
-  const n = 9;
-  k.mb.paint(MAT.CERAMIC, k.C.roof);
-  for (const s of [-1, 1]) for (const i of range(n)) {
-    const z = ((i + 0.5) / n) * hz, top = roofHeight(y, hz, rise, z) + 0.03;
-    k.block(0, top - 0.2, s * z, hx * 2, 0.4, hz / n);
-  }
-}
-
 export const CATALOG = {
   // ------------------------------------------------------------ buildings
   hall: {
@@ -95,8 +84,8 @@ export const CATALOG = {
   },
   house: {
     group: 'Buildings', level: true, fixed: true, size: (o) => [(o.w ?? 6) + 1.6, (o.d ?? 5) + 1.8],
-    /** roof: 'thatch' | 'tile'. lit: windows glow. walk: the roof can be stood on. */
-    build(k, { w = 6, d = 5, roof = 'thatch', lit = true, walk = false }) {
+    /** roof: 'thatch' | 'tile'. lit: windows glow. */
+    build(k, { w = 6, d = 5, roof = 'thatch', lit = true }) {
       const { mb, C } = k, h = 2.7, z = d / 2;
       mb.paint(MAT.MASONRY, C.darkStone);
       k.solid(0, 0.1, 0.25, w + 0.6, 0.3, d + 1.1);
@@ -146,6 +135,7 @@ export const CATALOG = {
         mb.paint(MAT.STRAW, [0.80, 0.66, 0.38]).at(mul(translation(w * 0.42, 2.34, z + 0.14), rotX(1.25)), () => mb.lathe([[0.3, 0], [0.16, 0.13], [0, 0.2]], 12));
       }
       pane(door, 1.25, 1.5, 1.9);
+      k.block(door, 2.2, z + 0.09, 1.7, 0.12, 0.16);
       pane(-w * 0.3, 1.75, w * 0.24, 0.9);
       mb.paint(MAT.WOOD, tint(C.wood, 0.8));
       for (const i of range(7)) mb.box(-w * 0.3 + (i / 6 - 0.5) * w * 0.23, 1.75, z + 0.155, 0.045, 0.84, 0.045);
@@ -158,7 +148,6 @@ export const CATALOG = {
       curtainCloths(door, 2.24, z + 0.16, 1.5, 0.7, 2, k.rand() < 0.5 ? C.bannerB : C.bannerA).forEach(k.cloth);
       if (roof === 'thatch') gableRoof(k, h + 0.12, 0, w / 2 + 0.75, z + 0.85, d * 0.62, { mat: MAT.THATCH, color: C.thatch, flare: 0.1, thick: 0.42 });
       else gableRoof(k, h + 0.12, 0, w / 2 + 0.7, z + 0.8, d * 0.42, { flare: 0.3 });
-      if (walk) roofSteps(k, h + 0.12, w / 2 + 0.7, z + 0.8, d * 0.42);
     },
   },
   pagoda: {
@@ -178,6 +167,7 @@ export const CATALOG = {
         mb.paint(MAT.LACQUER, C.red);
         for (const a of [-1, -0.33, 0.33, 1]) mb.box(a * half, y + h / 2 - 0.02, half, 0.24, h, 0.24).box(half, y + h / 2 - 0.02, a * half, 0.24, h, 0.24);
         mb.box(0, y + h - 0.2, 0, half * 2 + 0.4, 0.25, half * 2 + 0.4);
+        if (i === 0) k.block(0, y + h - 0.17, 0, half * 2 + 1.4, 0.54, half * 2 + 1.4);
         for (const [dx, dz] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
           mb.paint(MAT.LACQUER, tint(C.red, 0.85));
           for (const a of [-0.92, 0, 0.92]) bracket(mb, [dx * (half + 0.07) + dz * a * half, y + h - 0.02, dz * (half + 0.07) + dx * a * half], [dx, 0, dz], 0.62);
@@ -244,6 +234,7 @@ export const CATALOG = {
       }
       for (const y of [h * 0.35, h * 0.68]) for (const s of [-1, 1]) {
         mb.beam([-1.35, y, s * 1.3], [1.35, y + 0.9, s * 1.25], 0.07).beam([s * 1.3, y, -1.35], [s * 1.25, y + 0.9, 1.35], 0.07);
+        for (const i of range(5)) { const t = (i + 0.5) / 5, at = -1.35 + 2.7 * t; k.block(at, y + 0.9 * t, s * 1.28, 0.56, 0.32, 0.18); k.block(s * 1.28, y + 0.9 * t, at, 0.18, 0.32, 0.56); }
       }
       mb.paint(MAT.PLANKS, C.wood).box(0, h, 0, 3.4, 0.18, 3.4);
       for (const s of [-1, 1]) mb.box(0, h + 0.50, s * 1.6, 3.3, 0.7, 0.08).box(s * 1.6, h + 0.50, 0, 0.08, 0.7, 3.12);
@@ -290,7 +281,7 @@ export const CATALOG = {
         mb.paint(MAT.CLOTH, i % 2 ? stripe : [0.86, 0.82, 0.74]).quad([x, 2.28, 1.35], [x + 0.4, 2.28, 1.35], [x + 0.4, 2.85, -1.15], [x, 2.85, -1.15]);
         mb.quad([x, 2.05, 1.38], [x + 0.4, 2.05, 1.38], [x + 0.4, 2.28, 1.35], [x, 2.28, 1.35]);
       }
-      k.block(0, 2.5, 0.1, 3.2, 0.72, 2.5);                                           // awning, for his head
+      k.block(0, 2.45, 0.14, 3.3, 0.82, 2.58);                                          // awning, for his head
       // Goods: heaped baskets on the counter, pots on the shelves, dried fish on a line, stores underneath.
       const wares = [[0.92, 0.42, 0.14], [0.50, 0.62, 0.22], [0.88, 0.70, 0.26], [0.72, 0.16, 0.14], [0.60, 0.36, 0.52]], first = Math.floor(k.rand() * 5);
       for (const i of range(5)) basket(mb, k.rand, -1.16 + i * 0.58, 0.98, 0.70 + (i % 2) * 0.1, 0.24, wares[(first + i) % 5]);
@@ -317,6 +308,8 @@ export const CATALOG = {
         k.rope({ a: [s * 1.15, 2.72, 0.05], lanterns: [0] });
       }
       mb.paint(MAT.WOOD, C.wood).box(0, 2.85, 0, 4.6, 0.26, 0.24).box(0, 3.25, 0, 4.2, 0.18, 0.2);
+      k.block(0, 3.02, 0.04, 4.6, 0.6, 0.36);
+      for (const s of [-1, 1]) k.block(s * 1.8, 2.95, 0, 0.4, 0.5, 1.4);
       for (const s of [-1, 1]) {
         mb.box(s * 1.8, 1.05, -0.62, 0.2, 2.1, 0.2);                                         // rear stays
         for (const y of [0.75, 1.85]) bar(mb, [s * 1.8, y, 0], [s * 1.8, y, -0.7], 0.1, 0.13);
@@ -347,6 +340,7 @@ export const CATALOG = {
       mb.paint(MAT.METAL, BRASS).box(0, 3.64, 0.13, 0.62, 0.06, 0.10).box(0, 3.08, 0.13, 0.62, 0.06, 0.10);
       mb.box(0, 3.46, 0.17, 0.26, 0.04, 0.02).box(0, 3.37, 0.171, 0.05, 0.34, 0.02).box(0, 3.27, 0.17, 0.20, 0.04, 0.02);
       if (!curtain) strawRope(mb, [-1.62, 2.72, 0.12], [1.62, 2.72, 0.12], { sag: lantern ? 0.12 : 0.28, r: 0.1 });
+      k.block(0, curtain ? 3.24 : 3.05, 0.06, 4.2, curtain ? 0.84 : 1.2, 0.34);
       const at = (u, dy) => [(u * 2 - 1) * 2.75 + (dy ? 0.05 : 0), 3.75 + 0.35 * Math.pow(Math.abs(u * 2 - 1), 2.5) + dy, 0];
       for (const i of range(10)) {
         mb.paint(MAT.LACQUER, C.red).beam(at(i / 10, 0), at((i + 1) / 10, 0), 0.19);
@@ -399,6 +393,7 @@ export const CATALOG = {
         mb.paint(MAT.ROOF, C.roof);
         for (const s of [-1, 1]) mb.quad(...(s > 0 ? [[-1, 0], [1, 0], [1, 1], [-1, 1]] : [[1, 0], [-1, 0], [-1, 1], [1, 1]]).map(([a, t]) => [x + (a * step) / 2, y + 2.06 + t * 0.36, s * 0.52 * (1 - t)]));
         mb.beam([x - step / 2, y + 2.44, 0], [x + step / 2, y + 2.44, 0], 0.09);
+        k.block(x, y + 2.24, 0, step + 0.02, 0.4, 1.0);
       }
     },
   },
@@ -606,6 +601,7 @@ export const CATALOG = {
         for (const z of [-1, 1]) bar(mb, [s * 0.98, 2.0, 0], [s * 0.98, 2.42, z * 0.48], 0.09);
       }
       mb.beam([-1.12, 2.1, 0], [1.12, 2.1, 0], 0.075, 0.075, 8).beam([1.12, 2.1, 0], [1.16, 1.86, 0.2], 0.03, 0.03, 5);
+      k.block(0, 2.1, 0, 2.3, 0.2, 0.2);
       mb.paint(MAT.THATCH, STRAW).at(mul(translation(0, 2.1, 0), rotZ(Math.PI / 2)), () => mb.lathe([[0.075, -0.2], [0.13, -0.16], [0.13, 0.16], [0.075, 0.2]], 9)).beam([0.1, 2.05, 0], [0.1, 1.2, 0], 0.022, 0.022, 5);
       mb.at(translation(0.1, 0.86, 0), () => barrel(mb, 0.17, 0.3));
       mb.at(translation(0.72, 0, 0.98), () => barrel(mb, 0.21, 0.36));
@@ -748,6 +744,7 @@ export const CATALOG = {
       mb.paint(MAT.WOOD, C.wood).box(0, 1.05, 0, 0.15, 2.3, 0.15);
       mb.paint(MAT.PLANKS, tint(C.wood, 0.8));
       for (const s of [-1, 1]) bar(mb, [-0.45, 2.25, s * 0.13], [0.45, 2.25, s * 0.13], 0.36, 0.05);
+      k.block(0, 2.25, 0, 0.9, 0.4, 0.36);
       for (const [y, s, a] of [[1.82, 1, 0.12], [1.42, -1, -0.3]]) mb.at(mul(translation(0, y, 0.11), rotY(a)), () => {
         mb.paint(MAT.PLANKS, tint(C.wood, 1.5)).box(s * 0.16, 0, 0, 0.92, 0.27, 0.05);
         mb.tri([s * 0.62, -0.135, 0.02], [s * 0.62, 0.135, 0.02], [s * 0.82, 0, 0.02]);
@@ -770,6 +767,7 @@ export const CATALOG = {
         k.post(s * 1.4, 0, 0.12, -1, 2); k.block(s * 1.4, 0.4, 0, 0.12, 1.0, 0.68);
       }
       mb.paint(MAT.BAMBOO, [0.58, 0.52, 0.30]).beam([-1.65, 2.05, 0], [1.65, 2.05, 0], 0.035, 0.03, 6);
+      k.block(0, 2.05, 0, 3.3, 0.08, 0.1);
       const dyes = [C.bannerB, [0.88, 0.86, 0.80], [0.46, 0.52, 0.40], [0.62, 0.30, 0.24], [0.78, 0.68, 0.48]], first = Math.floor(rand() * 5);
       for (const i of range(3)) {
         const color = dyes[(first + i) % 5], len = 0.95 + rand() * 0.4;
@@ -886,6 +884,7 @@ export const CATALOG = {
       mb.paint(MAT.WOOD, C.wood);
       for (const s of [-1, 1]) for (const z of [-1, 1]) mb.box(s * w / 2, 0.2 + h / 2, z * d / 2, 0.2, h + 0.06, 0.2);
       bar(mb, [-w / 2, h + 0.12, d / 2], [w / 2, h + 0.12, d / 2], 0.18, 0.2);
+      k.block(0, h + 0.12, d / 2, w, 0.2, 0.18);
       bar(mb, [-w / 2 + 0.08, 1.70, -d / 2 + 0.10], [w / 2 - 0.08, 1.70, -d / 2 + 0.10], 0.07, 0.09);         // the rail with the nail in it
       for (const s of [-1, 1]) k.block(s * w / 2, 0.2 + h / 2, d / 2, 0.22, h, 0.22);
       k.block(1.2, 0.46, -0.8, 0.8, 0.5, 0.5); k.block(1.45, 0.40, -1.35, 0.62, 0.4, 0.36); k.block(-0.9, 0.30, -1.1, 0.6, 0.3, 0.4);
@@ -971,7 +970,7 @@ export const CATALOG = {
         mb.paint(MAT.WOOD, frame).box(len / 2, 0.12 + h / 2, 0.02, 0.07, h, 0.08).box(0, 0.20, 0.01, len, 0.16, 0.12).box(0, h + 0.10, 0.01, len, 0.16, 0.12);
       });
       wall(w, translation(0, 0, -d / 2)); wall(d, mul(translation(-w / 2, 0, 0), rotY(Math.PI / 2))); wall(d, mul(translation(w / 2, 0, 0), rotY(-Math.PI / 2)));
-      mb.paint(MAT.PLANKS, tint(frame, 1.4)).box(0, h + 0.24, 0, w + 0.2, 0.10, d + 0.2);
+      mb.paint(MAT.PLANKS, tint(frame, 1.4)).box(0, h + 0.24, 0, w + 0.2, 0.10, d + 0.2); k.block(0, h + 0.24, 0, w + 0.2, 0.10, d + 0.2);
       k.block(0, 1.5, -d / 2, w, 3, 0.16); for (const s of [-1, 1]) k.block(s * w / 2, 1.5, 0, 0.16, 3, d);
       k.post(-1.7, -1.3, 0.16, 0, 1.2); k.block(0.95, 0.28, -0.55, 0.7, 0.2, 0.4);
       // One candle stand, one low table.

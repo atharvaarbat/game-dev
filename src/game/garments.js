@@ -98,10 +98,20 @@ export class Garments {
         if (hold) for (let j = 1; j < nv; j++) { const [ease, reach] = hold(j); for (let i = 0; i < nu; i++) body.tailor(j * nu + i, ...transformPoint(H, rest(i, j)), ease, reach); }
         body.step(this.pace, wind, between(from.shapes[n], shapes[n], t), this.passes);
         for (let k = 1; k < body.p.length; k += 3) if (body.p[k] < ground) body.p[k] = ground;
+        if (spec.shape === 'scarf') Garments.lid(body, nu, torso);
       });
     }
     this.last = now;
     this.write();
+  }
+
+  /** Scarves and cloaks fly up behind him when he falls, but no higher than the chin: above that are his head and his hat. */
+  static lid({ p, q }, pinned, torso) {
+    const top = transformPoint(torso, [0, 1.54, 0]), foot = transformPoint(torso, [0, 0.54, 0]), up = top.map((v, i) => v - foot[i]), l2 = up[0] ** 2 + up[1] ** 2 + up[2] ** 2;
+    for (let k = pinned * 3; k < p.length; k += 3) {
+      const over = ((p[k] - top[0]) * up[0] + (p[k + 1] - top[1]) * up[1] + (p[k + 2] - top[2]) * up[2]) / l2;
+      if (over > 0) for (let c = 0; c < 3; c++) { p[k + c] -= up[c] * over; q[k + c] += (p[k + c] - q[k + c]) * 0.5; }
+    }
   }
 
   write() { for (const { sheet, body, data, mesh } of this.cloths) this.renderer.updateMesh(mesh, sheet.fill(body, data)); }

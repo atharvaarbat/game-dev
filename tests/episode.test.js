@@ -8,7 +8,7 @@ import { Player } from '../src/game/player.js';
 import { Weather } from '../src/game/weather.js';
 import episode from '../src/game/story/episode1.js';
 import { LINE, cut, reading, wrap } from '../src/game/story/captions.js';
-import { Stage } from '../src/game/story/stage.js';
+import { Stage, WIDE } from '../src/game/story/stage.js';
 import { Physics } from '../src/engine/physics.js';
 import { buildMap } from '../src/maps/build.js';
 import { STORY_MAPS, findMap } from '../src/maps/index.js';
@@ -131,6 +131,7 @@ test('every shot is clear: no lens in a wall, nothing solid in the way, no face 
   let shots = 0;
   s.onShot = ({ part, eye, at, fov, time }) => {
     shots++;
+    if (2 * Math.hypot(...at.map((v, i) => v - eye[i])) * Math.tan((fov * Math.PI) / 360) < WIDE - 0.01) bad.push(`${part}: a close-up`);
     const name = `${part} ${eye.map((v) => v.toFixed(1))} -> ${at.map((v) => v.toFixed(1))}`, ph = s.physics, d = at.map((v, i) => v - eye[i]), l = Math.hypot(...d), dir = d.map((v) => v / l);
     if (eye[1] < Math.max(ph.groundHeight(eye[0], eye[2]), ph.waterHeight(eye[0], eye[2])) + 0.2) bad.push(`${name}: under the ground`);
     for (let k = 0; k < l - 0.7; k += 0.1) {

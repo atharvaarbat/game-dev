@@ -77,7 +77,7 @@ export class Player {
     this.size = figure.scale ?? 1;
     this.fx = effects;
     this.renderer = renderer;
-    this.body = { pos: [0, 0.1, 0], vel: [0, 0, 0], radius: 0.3, height: 1.75, grounded: true };
+    this.body = { pos: [0, 0.1, 0], vel: [0, 0, 0], radius: 0.3, height: 1.75, head: 1.92, brim: 0.38, grounded: true };
     this.prev = [...this.body.pos];
     this.pos = [...this.body.pos];   // interpolated, used for rendering
     this.height = this.pos[1];       // smoothed over stair steps

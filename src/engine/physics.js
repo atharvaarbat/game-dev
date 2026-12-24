@@ -116,15 +116,24 @@ export class Physics {
     }
   }
 
-  /** ch: { pos, vel, radius, height, grounded } */
+  /**
+   * ch: { pos, vel, radius, height, grounded, head, brim }. `height` is what walls stop. `head` is how tall he is to the
+   * crown of his hat and `brim` how wide up there: that much stays below any roof or beam when he jumps.
+   */
   moveCharacter(ch, dt) {
     ch.vel[1] += GRAVITY * dt;
     // Jumping under something stops at it; without this he would end up inside it and be thrown out sideways.
-    const rise = ch.vel[1] * dt, room = rise > 0 ? this.ceiling(ch.pos[0], ch.pos[1] + ch.height, ch.pos[2], ch.radius) - ch.height - ch.pos[1] : Infinity;
+    const rise = ch.vel[1] * dt, head = ch.head ?? ch.height, brim = ch.brim ?? ch.radius;
+    const room = rise > 0 ? this.ceiling(ch.pos[0], ch.pos[1] + ch.height, ch.pos[2], brim) - head - ch.pos[1] : Infinity;
     if (rise > room) ch.vel[1] = Math.max(0, room) / dt;
     ch.pos = add(ch.pos, scale(ch.vel, dt));
     if (rise > room) ch.vel[1] = 0;
     this.pushOut(ch);
+    // Carried sideways under an eave in mid-air: he ducks under it.
+    if (!ch.grounded && head > ch.height) {
+      const low = this.ceiling(ch.pos[0], ch.pos[1] + ch.height, ch.pos[2], brim) - head;
+      if (low < ch.pos[1]) { ch.pos[1] = low; ch.vel[1] = Math.min(0, ch.vel[1]); }
+    }
     const top = this.supportHeight(...ch.pos, ch.radius);
     // While grounded, stick to small drops so stairs and slopes stay walkable.
     const stick = ch.grounded && ch.vel[1] <= 0 ? STEP_HEIGHT : 0;

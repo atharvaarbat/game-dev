@@ -1,7 +1,7 @@
 import { AudioEngine } from '../engine/audio.js';
+import { chooseLamps } from '../engine/lamp-tiles.js';
 import { angleDelta, clamp } from '../engine/math.js';
 import { Renderer } from '../engine/renderer.js';
-import { MAX_LIGHTS } from '../engine/shaders.js';
 import { findMap } from '../maps/index.js';
 import { GameCamera } from './camera.js';
 import { Editor } from './editor.js';
@@ -227,27 +227,12 @@ function start() {
     else if (e.code === 'KeyH') hint.hidden = !hint.hidden;
   };
 
-  /** Nearest lights to the hero. They fade out before losing their slot, so none pop. */
-  const pickLights = (time, at) => {
-    const near = [...level.lights, ...story.lamps]
-      .map((l) => ({ l, d: Math.hypot(l.pos[0] - at[0], l.pos[2] - at[2]) }))
-      .sort((a, b) => a.d - b.d);
-    const limit = Math.min(24, near[MAX_LIGHTS]?.d ?? 24);
-    return near.slice(0, MAX_LIGHTS).map(({ l, d }) => {
-      const flicker = 1 + l.flicker * (Math.sin(time * 9 + l.phase) * 0.5 + Math.sin(time * 15.7 + l.phase * 2) * 0.5);
-      const k = flicker * clamp((limit - d) / 2.5, 0, 1);
-      // Flames lean about, which makes the shadows around a fire dance.
-      const pos = l.sway ? [l.pos[0] + Math.sin(time * 5.3) * l.sway, l.pos[1] + Math.sin(time * 7.7) * l.sway, l.pos[2] + Math.cos(time * 4.1) * l.sway] : l.pos;
-      return { id: l, pos, radius: l.radius, halo: l.halo ?? 1, color: l.base.map((c) => c * k * level.def.look.lamps) };
-    });
-  };
-
-  /** Everyone whose feet press down the grass. */
-  const walkers = () => {
-    const feet = (p, reach = 0.56) => (p.body.grounded ? [{ pos: p.body.pos, vel: p.body.vel, reach, weight: 0.97 }] : []);
-    const people = story.active || story.titled ? [...story.people.values()].filter((a) => a.visible && a !== story.hero).flatMap((a) => feet(a.p, 0.56 * (a.p.size ?? 1))) : [];
-    return [...(player.doing === 'lie' || player.action?.move.down ? [{ pos: player.body.pos, vel: [0, 0, 0], reach: 1.1, weight: 1 }] : feet(player)), ...people];
-  };
+  /** Every lamp that shines into the picture, near or far. Flames flicker and lean about, which makes the shadows around a fire dance. */
+  const pickLights = (time) => chooseLamps([...level.lights, ...story.lamps], camera, renderer.w / renderer.h).map(({ l, k }) => {
+    const flicker = 1 + l.flicker * (Math.sin(time * 9 + l.phase) * 0.5 + Math.sin(time * 15.7 + l.phase * 2) * 0.5);
+    const pos = l.sway ? [l.pos[0] + Math.sin(time * 5.3) * l.sway, l.pos[1] + Math.sin(time * 7.7) * l.sway, l.pos[2] + Math.cos(time * 4.1) * l.sway] : l.pos;
+    return { id: l, pos, radius: l.radius, halo: l.halo ?? 1, color: l.base.map((c) => c * k * flicker * level.def.look.lamps) };
+  });
 
   function frame(now) {
     // The first frame's timestamp can be older than `last`, and time must never run backwards.
@@ -274,6 +259,7 @@ function start() {
     if (jumpBuffer > 0 && player.jump()) jumpBuffer = 0;
 
     camera.turn(...input.takeMouse());
+    camera.zoomBy(input.takeWheel());
     const keys = input.move, move = camera.toWorld(keys);
     // Buttons that act for as long as they are held.
     const steer = !told || story.playing;
@@ -300,7 +286,7 @@ function start() {
     sound.update(dt, player, camera, weather);
 
     renderer.render({
-      dt, time, camera, hero: focus, lights: pickLights(time, focus), walkers: walkers(), particles: effects.inst,
+      dt, time, camera, hero: focus, lights: pickLights(time), particles: effects.inst,
       items: [level.ground, ...heroItems, ...(told ? story.items(dt, debt / STEP, time, weather.wind) : []), ...level.items(), ...editor.items(input.pointer)],
       weather, look: level.def.look, ripples: effects.rippleData,
       worldShift: camera.shift,

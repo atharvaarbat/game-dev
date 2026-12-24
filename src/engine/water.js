@@ -1,6 +1,6 @@
 import { MAT } from './materials.js';
 import { BEAMS } from './beams.js';
-import { FAST_NOISE, HALO, HAZE, HEAD, MAX_LIGHTS, MAX_RIPPLES } from './shaders.js';
+import { FAST_NOISE, HALO, HAZE, HEAD, LAMPS, MAX_LIGHTS, MAX_RIPPLES } from './shaders.js';
 import { MIRROR, PLACE } from './finish.js';
 import { SUNSHADE } from './scene.js';
 import { SKYLIGHT } from './surfaces.js';
@@ -19,9 +19,7 @@ flat in ivec2 vKind;
 uniform vec3 uCam, uHero, uMoonDir, uSunColor, uSky, uEarth;
 uniform float uTime, uRain, uMist, uFlash, uView, uSnow, uGust;
 uniform vec4 uRipples[${MAX_RIPPLES}];
-uniform int uLightCount;
-uniform vec4 uLightPos[${MAX_LIGHTS}];
-uniform vec3 uLightCol[${MAX_LIGHTS}];
+${LAMPS}
 uniform vec3 uLightSlot[${MAX_LIGHTS}];
 uniform sampler2D uLit;                   // the land without water, full size
 out vec4 oColor;
@@ -140,7 +138,8 @@ void main() {
   vec3 half_ = normalize(uMoonDir + view);
   float nh = max(dot(n, half_), 0.0), d = nh * nh * (a - 1.0) + 1.0;
   glint += sunlight * sun * min(a / (d * d) * 0.32, 90.0) * step(0.0, uMoonDir.y);
-  for (int i = 0; i < uLightCount; i++) {
+  for (uint bits = lampsAt(gl_FragCoord.xy / uPicture); bits != 0u; bits &= bits - 1u) {
+    int i = lowest(bits);
     air += uLightCol[i] * uLightSlot[i].z * lampHalo(uLightPos[i].xyz - uCam, -view, reach);
     vec3 l = uLightPos[i].xyz - vPos;
     float dist = length(l), q = dist / uLightPos[i].w;

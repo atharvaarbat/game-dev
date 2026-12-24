@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { boxBox } from '../src/engine/collide.js';
 import { mul, quatToMat, rng, rotX, rotY, transformPoint, translation } from '../src/engine/math.js';
+import { Effects } from '../src/game/effects.js';
+import { Player } from '../src/game/player.js';
+import { renderer } from './helpers/renderer.js';
 import { Garments } from '../src/game/garments.js';
 import { TOMA } from '../src/game/samurai.js';
 import { Physics, applyImpulse } from '../src/engine/physics.js';
@@ -105,4 +108,21 @@ test('the scarf and coat never end up inside the body, even in a sprint', () => 
       }
   }
   assert.ok(deepest < 0.02, `cloth ${deepest} m inside the body`);
+});
+
+test('jumping under a low roof: neither his head nor his scarf goes into it, and he comes down where he went up', () => {
+  const w = new Physics(), p = new Player({ ...renderer, mesh: () => ({}) }, new Effects(renderer));
+  w.addBox(0, 2.6, 0, 3, 0.4, 3);
+  for (const x of [0, 1.7]) {                     // under the middle of it, and drifting in from outside
+    p.enter(w, x, 0, -Math.PI / 2);
+    for (let i = 0; i < 60; i++) { p.step(DT, [0, 0]); p.step(DT, [0, 0]); p.pose(1 / 60, 1, i / 60, () => [0, 0]); }
+    p.jump();
+    for (let i = 0; i < 70; i++) {
+      for (let k = 0; k < 2; k++) { p.step(DT, x ? [-1, 0] : [0, 0]); const [a, y] = p.body.pos; assert.ok(Math.abs(a) > 1.5 || y + 1.89 <= 2.41, `crown at ${y + 1.89}`); }
+      p.pose(1 / 60, 1, 1 + i / 60, () => [0, 0]);
+      const chin = p.body.pos[1] + 1.75;
+      for (const { spec, body } of p.garments.cloths) if (spec.shape === 'scarf') for (let k = 1; k < body.p.length; k += 3) assert.ok(body.p[k] < chin, `scarf at ${body.p[k]}, chin at ${chin}`);
+    }
+    assert.ok(p.body.grounded && (x || Math.hypot(p.body.pos[0], p.body.pos[2]) < 0.05), `${p.body.pos}`);
+  }
 });

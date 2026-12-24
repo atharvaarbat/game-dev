@@ -1,27 +1,26 @@
 import list from '../maps/plant-list.js';
-import { HEAD, MAX_LIGHTS, WIND } from './shaders.js';
+import { HEAD, LAMPS, WIND } from './shaders.js';
 import { sphereVisible } from './math.js';
 import { MAT } from './materials.js';
-import { TREAD_SIZE } from './tread.js';
 
 /**
  * Trees, bushes and grass from scanned models (tools/bake-plants.mjs).
  *
  * A map only holds places: which plant, where, how big, which way round. Every frame the places in view are gathered by
  * distance into three lists, near ones for the full model, further ones for a plainer model and the rest for a picture
- * of the plant, and each list is drawn in one go. Around each distance one model shrinks into the ground while the
- * next grows out of it, so nothing pops.
+ * of the plant, and each list is drawn in one go. Around each distance one model dissolves into the next, grain by grain:
+ * neither ever changes its shape, so nothing pops, sinks or flips.
  */
 export const MODELS = new Map(list.models.map((m) => [m.name, m]));
 /**
- * How far each kind is drawn as a full model, as a plain one and as a picture. swing: how much wind moves it. bend: how much
- * it gives way to feet. shade: casts a shadow. cell: metres of the grid its places are kept in.
+ * How far each kind is drawn as a full model, as a plain one and as a picture. swing: how much wind moves it.
+ * shade: casts a shadow. cell: metres of the grid its places are kept in.
  */
 export const KINDS = {
-  turf: { reach: [5, 12, 40], swing: 0.16, bend: 1, cell: 7 }, dry: { reach: [5.5, 13, 44], swing: 0.22, bend: 1, cell: 7 }, tall: { reach: [7, 16, 64], swing: 0.42, bend: 0.92, cell: 8 },
-  weed: { reach: [6, 14, 26], swing: 0.10, bend: 0.9, cell: 9 }, flower: { reach: [6, 14, 30], swing: 0.16, bend: 0.9, cell: 9 }, fern: { reach: [9, 20, 40], swing: 0.12, bend: 0.8, cell: 9 },
-  bush: { reach: [12, 28, 95], swing: 0.13, bend: 0.34, shade: true, cell: 14 }, heather: { reach: [9, 22, 60], swing: 0.10, bend: 0.5, shade: true, cell: 12 },
-  tree: { reach: [15, 38, 1e4], swing: 0.24, bend: 0, shade: true, cell: 18 }, fir: { reach: [15, 38, 1e4], swing: 0.18, bend: 0, shade: true, cell: 18 }, pine: { reach: [15, 38, 1e4], swing: 0.20, bend: 0, shade: true, cell: 18 },
+  turf: { reach: [5, 12, 40], swing: 0.16, cell: 7 }, dry: { reach: [5.5, 13, 44], swing: 0.22, cell: 7 }, tall: { reach: [7, 16, 64], swing: 0.42, cell: 8 },
+  weed: { reach: [6, 14, 26], swing: 0.10, cell: 9 }, flower: { reach: [6, 14, 30], swing: 0.16, cell: 9 }, fern: { reach: [9, 20, 40], swing: 0.12, cell: 9 },
+  bush: { reach: [12, 28, 95], swing: 0.13, shade: true, cell: 14 }, heather: { reach: [9, 22, 60], swing: 0.10, shade: true, cell: 12 },
+  tree: { reach: [17, 60, 1e4], swing: 0.24, shade: true, cell: 18 }, fir: { reach: [17, 60, 1e4], swing: 0.18, shade: true, cell: 18 }, pine: { reach: [17, 60, 1e4], swing: 0.20, shade: true, cell: 18 },
 };
 const GRASS = new Set(['turf', 'dry', 'tall']);
 const BYTES = 20;                        // a corner of a model
@@ -29,10 +28,7 @@ const MAX = 40000;                       // places drawn in one frame, all lists
 
 const LIT_INPUTS = `uniform highp sampler2DShadow uShadow, uMidShadow;
 uniform mat4 uShadowMat, uMidMat;
-uniform int uLightCount;
-uniform vec4 uLightPos[${MAX_LIGHTS}];
-uniform vec3 uLightCol[${MAX_LIGHTS}];
-out vec4 vLit;                           // lamp light, and how much sun gets here: for grass, worked out here once per corner
+${LAMPS}out vec4 vLit;                           // lamp light, and how much sun gets here: for grass, worked out here once per corner
 `;
 // texture(), not textureLod(): on Windows the latter turns into something Direct3D will not take in a vertex shader,
 // and the browser then drops the whole page's graphics.
@@ -42,7 +38,9 @@ const LIT = `  vLit = vec4(0.0, 0.0, 0.0, 1.0);
     vec3 at = vec3(root.x, aPlace.y + own.y * 0.8 + 0.05, root.z), a = (uShadowMat * vec4(at, 1.0)).xyz * 0.5 + 0.5, b = (uMidMat * vec4(at, 1.0)).xyz * 0.5 + 0.5;
     if (all(greaterThan(a.xy, vec2(0.02))) && all(lessThan(a.xy, vec2(0.98)))) vLit.a = texture(uShadow, vec3(a.xy, a.z - 0.0012));
     else if (all(greaterThan(b.xy, vec2(0.02))) && all(lessThan(b.xy, vec2(0.98)))) vLit.a = texture(uMidShadow, vec3(b.xy, b.z - 0.0015));
-    for (int i = 0; i < uLightCount; i++) {
+    vec4 seen = uViewProj * vec4(p, 1.0);
+    for (uint bits = lampsAt(seen.xy / max(seen.w, 0.01) * 0.5 + 0.5); bits != 0u; bits &= bits - 1u) {
+      int i = lowest(bits);
       vec3 l = uLightPos[i].xyz - p;
       float far = length(l), k = far / uLightPos[i].w;
       if (k >= 1.0) continue;
@@ -61,65 +59,56 @@ layout(location=5) in vec4 aTurn;        // cos, sin, brightness, height
 layout(location=6) in vec2 aRoot;        // where the blade this corner belongs to leaves the ground
 uniform mat4 uViewProj;
 uniform vec3 uEye, uTint;
-uniform float uScale, uSwing, uBend;
+uniform float uScale, uSwing;
 uniform vec4 uReach;                     // where this model starts and ends, and how gradually
 uniform int uKind;
-${lit ? LIT_INPUTS : ''}uniform sampler2D uTread;                // which way the ground has been trodden, see tread.js
-uniform vec2 uTreadAt;
-${WIND}
+${lit ? LIT_INPUTS : ''}${WIND}
 out vec3 vPos, vLocal, vNormal, vTurn, vColor;
 out vec2 vUv;
 flat out ivec2 vKind;
+flat out vec2 vFade;                     // how far this model has come in, and how far it has gone
 void main() {
   float d = distance(aPlace.xyz, uEye);
-  float there = smoothstep(uReach.x - uReach.z, uReach.x, d) * (1.0 - smoothstep(uReach.y - uReach.w, uReach.y, d));
+  vFade = vec2(smoothstep(uReach.x - uReach.z, uReach.x, d), smoothstep(uReach.y - uReach.w, uReach.y, d));
   vKind = ivec2(uKind, 0); vUv = aUv; vColor = vec3(0.0); vNormal = vTurn = vec3(0.0, 1.0, 0.0); vPos = vLocal = aPlace.xyz;
 ${lit ? '  vLit = vec4(0.0);' : ''}
-  if (there <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }      // belongs to another list
+  if (vFade.x <= 0.0 || vFade.y >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }      // belongs to another list
   float flex = max(aPos.w, 0.0), size = aPlace.w * uScale;
   vec3 own = aPos.xyz * vec3(1.0, aTurn.w, 1.0) * size, n = aNormal;
-  own = vec3(aTurn.x * own.x + aTurn.y * own.z, own.y * there, aTurn.x * own.z - aTurn.y * own.x);
+  own = vec3(aTurn.x * own.x + aTurn.y * own.z, own.y, aTurn.x * own.z - aTurn.y * own.x);
   n.xz = vec2(aTurn.x * n.x + aTurn.y * n.z, aTurn.x * n.z - aTurn.y * n.x);
   vec2 foot = aRoot * size;
   foot = vec2(aTurn.x * foot.x + aTurn.y * foot.y, aTurn.x * foot.y - aTurn.y * foot.x);
   vec3 root = vec3(aPlace.x + foot.x, aPlace.y, aPlace.z + foot.y);
   own.xyz += wind(root) * flex * uSwing * vec3(1.0, 0.0, 1.0);
-  float shade = 1.0;
-  if (uBend > 0.0) {
-    vec2 off = abs(root.xz - uTreadAt);
-    if (max(off.x, off.y) < ${(TREAD_SIZE / 2 - 0.5).toFixed(1)}) {
-      vec2 way = textureLod(uTread, root.xz / ${TREAD_SIZE.toFixed(1)}, 0.0).xy;
-      float down = min(length(way), 1.0);
-      if (down > 0.01) {
-        // The stem keeps its length: it leans over from the root, more towards the tip, and never through the ground.
-        float lean = min(down * 1.12, 1.0) * uBend * 1.50 * (0.72 + 0.28 * flex), up = own.y;
-        // Pressed blades fold in towards the way they lie instead of fanning out.
-        own.xz = mix(own.xz, foot, down * 0.45) + way / max(length(way), 1e-4) * sin(lean) * up;
-        own.y = max(up * cos(lean), min(up, 0.03 + 0.05 * flex));
-        n = normalize(n + vec3(way.x, 0.0, way.y) * 0.5);
-        shade = 1.0 - 0.18 * down;
-      }
-    }
-  }
   vec3 p = aPlace.xyz + own;
   bool wood = aLayer > 127.5;
   int kind = wood ? ${MAT.BARK} : uKind;
   vKind = ivec2(kind, int(aLayer + 0.5) & 127);
   // Little light gets down between the blades, or into the middle of a crown.
   float open_ = uKind == ${MAT.GRASS} ? mix(0.38, 1.12, smoothstep(0.0, 0.75, flex)) : wood ? 0.92 : mix(0.60, 1.08, smoothstep(0.10, 0.45, flex));
-  vColor = uTint * aTurn.z * open_ * shade;
+  vColor = uTint * aTurn.z * open_;
   vPos = p; vLocal = p; vNormal = n; vTurn = n;
 ${lit ? LIT : ''}  gl_Position = uViewProj * vec4(p, 1.0);
 }`;
 export const PLANT_VS = plantVs(true);
 /** For drawing into the shadow maps: it must not read them, and has no use for light. */
 export const PLANT_SHADOW_VS = plantVs(false);
+/** Leaves out the grains that belong to the other of two models. Together they always make a whole one. */
+export const DISSOLVE = `
+flat in vec2 vFade;
+bool dissolved() {
+  float grain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+  return grain >= vFade.x || grain < vFade.y;
+}
+`;
 export const PLANT_SHADOW_FS = `${HEAD}
 precision highp sampler2DArray;
 in vec2 vUv;
 flat in ivec2 vKind;
 uniform sampler2DArray uPlants;
-void main() { if (vKind.x != ${MAT.BARK} && texture(uPlants, vec3(vUv, float(vKind.y))).a < 0.4) discard; }`;
+${DISSOLVE}
+void main() { if (dissolved() || (vKind.x != ${MAT.BARK} && texture(uPlants, vec3(vUv, float(vKind.y))).a < 0.4)) discard; }`;
 
 /** Metres over which one model gives way to the next. */
 const soft = (d) => Math.min(6, d * 0.18), spot = [0, 0, 0];
@@ -256,7 +245,7 @@ export class Plants {
           const near = from > 0 ? from - soft(from) : -1;
           if (away + c.radius < near || away - c.radius > to || at + c.end - c.first > data.length) continue;
           if (away - c.radius >= near && away + c.radius <= to) { data.set(set.places.subarray(c.first, c.end), at); at += c.end - c.first; continue; }
-          // The border runs through this cell: full models are far too dear to send any that would only shrink to nothing.
+          // The border runs through this cell: full models are far too dear to send any that would not be seen.
           const { places, model } = set, near2 = near > 0 ? near * near : -1, to2 = to * to;
           for (let i = c.first; i < c.end; i += 8) {
             const x = places[i], y = places[i + 1], z = places[i + 2], d = (x - eye[0]) ** 2 + (y - eye[1]) ** 2 + (z - eye[2]) ** 2;
@@ -291,8 +280,6 @@ export class Plants {
       gl.uniform4f(u.uReach, from, to, from > 0 ? soft(from) : 1e-3, soft(to));
       gl.uniform1f(u.uScale, set.model.scale);
       if (u.uSwing) gl.uniform1f(u.uSwing, set.kind.swing);
-      // A picture is too coarse to bend.
-      if (u.uBend) gl.uniform1f(u.uBend, lod < 2 ? set.kind.bend : 0);
       gl.uniform1i(u.uKind, set.grass ? MAT.GRASS : MAT.FOLIAGE);
       if (u.uTint) gl.uniform3fv(u.uTint, tint(set.model));
       gl.bindVertexArray(shape.vao);

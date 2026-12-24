@@ -12,6 +12,7 @@ export class Input {
     this.enabled = true;               // off while a menu has the keyboard
     this.canvas = canvas;
     this.mouse = [0, 0];               // movement since last read, while looking around
+    this.wheel = 0;                    // turned since last read, in pixels of scrolling
     this.wantsLock = false;            // set in the third-person view: a click captures the mouse
     addEventListener('keydown', (e) => {
       if (!this.enabled || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, select, textarea')) return;
@@ -29,6 +30,10 @@ export class Input {
       if (e.button === 2) this.guard = true;             // right button: sword up for as long as it is held
       if (e.button === 2) this.pressed.push({ code: 'RightClick', x: e.clientX, y: e.clientY });
     });
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (this.enabled) this.wheel += e.deltaY * [1, 33, 400][e.deltaMode];
+    }, { passive: false });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('pointermove', (e) => {
       this.pointer = { x: e.clientX, y: e.clientY };
@@ -44,6 +49,7 @@ export class Input {
     this.canvas.requestPointerLock()?.catch?.((e) => { if (e.name !== 'SecurityError') refuse(); });
   }
   unlock() { if (this.locked) document.exitPointerLock(); }
+  takeWheel() { const v = this.wheel; this.wheel = 0; return v; }
   takeMouse() { return this.mouse.splice(0, 2, 0, 0); }
   /** Screen-space direction: x right, y up, length <= 1. */
   get move() {

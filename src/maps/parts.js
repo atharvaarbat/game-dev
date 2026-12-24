@@ -169,8 +169,17 @@ export function arch({ mb, C }, x, y, z, w, h, dark) {
   }
 }
 
-/** Sweeping gable roof with its ridge along x. */
-export function gableRoof({ mb, C }, y, cz, hx, hz, rise, { mat = MAT.ROOF, color = C.roof, flare = 0.7, thick = 0.24, wall = C.plaster } = {}) {
+/**
+ * Sweeping gable roof with its ridge along x. It is solid: heads stop at its underside, and strips low enough to walk up
+ * follow it on top.
+ */
+export function gableRoof(k, y, cz, hx, hz, rise, { mat = MAT.ROOF, color = k.C.roof, flare = 0.7, thick = 0.24, wall = k.C.plaster } = {}) {
+  const { mb, C } = k, strips = Math.max(3, Math.round(hz / 0.36)), height = (v) => y + rise * Math.pow(v, 1.35), deep = Math.max(0.24, thick + (mat === MAT.ROOF ? 0.09 : 0));      // with the rafters
+  mb.paint(mat, color);
+  for (const s of [-1, 1]) for (const i of steps(strips)) {
+    const v = i / strips, w = (i + 1) / strips, low = height(v) - deep, top = height((v + w) / 2) + 0.03;
+    k.block(0, (low + top) / 2, cz + s * hz * (1 - (v + w) / 2), hx * 2 + thick, top - low, hz / strips);
+  }
   const seg = Math.max(10, Math.round(hx * 2.2));
   const curve = (u, v, drop) => y + rise * Math.pow(v, 1.35) + flare * Math.pow(Math.abs(u * 2 - 1), 7) * (1 - v * 0.6) - drop;
   for (const s of [1, -1]) {
@@ -228,8 +237,14 @@ export function gableRoof({ mb, C }, y, cz, hx, hz, rise, { mat = MAT.ROOF, colo
   if (flare > 0.4) for (const e of [-1, 1]) mb.beam([e * hx, y + rise + 0.2, cz], [e * (hx + 0.5), y + rise + 1.3, cz], 0.26, 0.06);
 }
 
-/** Square roof with upturned corners. */
-export function hipRoof({ mb, C }, x, y, z, half, rise, topScale = 0.12, { mat = MAT.ROOF, color = C.roof, bells = false } = {}) {
+/** Square roof with upturned corners, as solid as gableRoof. */
+export function hipRoof(k, x, y, z, half, rise, topScale = 0.12, { mat = MAT.ROOF, color = k.C.roof, bells = false } = {}) {
+  const { mb, C } = k, layers = Math.max(3, Math.round(half / 0.36));
+  mb.paint(mat, color);
+  for (const i of steps(layers)) {
+    const low = i ? y + rise * Math.pow(i / layers, 1.4) : y, top = y + rise * Math.pow((i + 1) / layers, 1.4), r = half * lerp(1, topScale, i / layers), under = i ? low : y - 0.27;
+    k.block(x, (under + top) / 2, z, r * 2, top - under, r * 2);
+  }
   if (topScale < 0.08) mb.paint(MAT.CERAMIC, C.stone).at(translation(x, y + rise - 0.06, z), () => mb.lathe([[half * 0.13 + 0.05, 0], [half * 0.13 + 0.05, 0.14], [0.10, 0.2], [0.17, 0.36], [0.11, 0.5], [0, 0.66]], 10));
   for (let side = 0; side < 4; side++) mb.at(mul(translation(x, y, z), rotY((side * Math.PI) / 2)), () => {
     const slope = (drop) => (u, v) => {

@@ -45,7 +45,8 @@
 
   /* The story: bars, words and marks over the picture. */
   .telling #hint { display: none; }
-  #story { position: fixed; inset: 0; pointer-events: none; font-size: 16px; }
+  /* Captions have no box behind them, so a dark outline and a soft shadow keep them readable on snow and at noon. */
+  #story { position: fixed; inset: 0; pointer-events: none; font-size: 16px; --ink: 1px 1px 1px #000, -1px 1px 1px #000, 1px -1px 1px #000, -1px -1px 1px #000, 0 2px 5px #000c, 0 0 12px #000a; }
   #story::before, #story::after { content: ""; position: absolute; left: 0; right: 0; height: 9vh; background: #030406; transform: scaleY(0); transition: transform .5s ease; }
   #story::before { top: 0; transform-origin: top; }
   #story::after { bottom: 0; transform-origin: bottom; }
@@ -55,14 +56,14 @@
   #story-pain { position: absolute; inset: 0; box-shadow: inset 0 0 22vh #a01c10; opacity: 0; }
   #story-pain.on { animation: pain .7s ease-out; }
   @keyframes pain { 0% { opacity: .75; } 100% { opacity: 0; } }
-  #story-line { position: absolute; left: 50%; bottom: 11.5vh; transform: translateX(-50%); margin: 0; padding: 8px 18px 10px; background: #030406b8; color: #f6ecdc; font: 600 clamp(18px, 1.5vw, 30px)/1.38 "Segoe UI", "Helvetica Neue", Arial, sans-serif; text-align: center; text-shadow: 0 0 3px #000, 0 1px 2px #000; white-space: nowrap; }
+  #story-line { position: absolute; left: 50%; bottom: 11.5vh; transform: translateX(-50%); margin: 0; color: #f6ecdc; font: 600 clamp(18px, 1.5vw, 30px)/1.38 "Segoe UI", "Helvetica Neue", Arial, sans-serif; text-align: center; text-shadow: var(--ink); white-space: nowrap; }
   #story-line b { display: block; font-size: .74em; line-height: 1.35; }
   #story-line i { display: block; font-style: normal; }
   #story-line.told i { font-style: italic; color: #cfcbda; }
   #story-line.told b { display: none; }
   #story-line[data-way=left] b::before { content: "◀  "; }
   #story-line[data-way=right] b::after { content: "  ▶"; }
-  #story-sound { position: absolute; left: 50%; bottom: calc(11.5vh + clamp(18px, 1.5vw, 30px) * 4.6); transform: translateX(-50%); margin: 0; padding: 3px 12px 4px; background: #03040699; color: #d3cfdd; font: 400 clamp(15px, 1.15vw, 23px)/1.4 "Segoe UI", "Helvetica Neue", Arial, sans-serif; text-shadow: 0 0 3px #000; white-space: nowrap; }
+  #story-sound { position: absolute; left: 50%; bottom: calc(11.5vh + clamp(18px, 1.5vw, 30px) * 4.6); transform: translateX(-50%); margin: 0; color: #e2dfea; font: 400 clamp(15px, 1.15vw, 23px)/1.4 "Segoe UI", "Helvetica Neue", Arial, sans-serif; text-shadow: var(--ink); white-space: nowrap; }
   #story-card { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; color: #ecdcc4; text-shadow: 0 0 18px #030406, 0 0 5px #030406; }
   #story-card h1 { order: 2; margin: 6px 0 0; font-size: clamp(26px, 4.2vw, 58px); font-weight: 700; line-height: 1.15; text-wrap: balance; }
   #story-card p { margin: 0; color: #f0a552; }
@@ -105,7 +106,7 @@
 </head>
 <body>
 <canvas id="game"></canvas>
-<p id="hint"><b>WASD</b> move  <b>Shift</b> run  <b>Space</b> jump  <b>C</b> camera  <b>F</b> style  <b>M</b> maps  <b>E</b> edit map  <b>R</b> weather  <b>N</b> sound  <b>H</b> hide
+<p id="hint"><b>WASD</b> move  <b>Shift</b> run  <b>Space</b> jump  <b>C</b> camera  <b>Scroll</b> zoom  <b>F</b> style  <b>M</b> maps  <b>E</b> edit map  <b>R</b> weather  <b>N</b> sound  <b>H</b> hide
 <br><b>Click</b>/<b>J</b> cut  <b>K</b> hold: heavy cut  <b>T</b> thrust  <b>G</b> kick  <b>Right button</b>/<b>L</b> guard  <b>Q</b> dodge  <b>X</b> draw or sheathe
 <br><b>1</b> bow  <b>2</b> sit  <b>3</b> pray  <b>4</b> lie down  <b>5</b> drink  <b>6</b> name tags  <b>7</b> pick up  <b>8</b> talk  <b>9</b> hat</p>
 <h1 id="title" aria-live="polite"></h1>

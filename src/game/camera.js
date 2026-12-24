@@ -13,6 +13,8 @@ const CHASE = {
   sensitivity: 0.0024, idle: 1.4, follow: 1.7,
 };
 const FRAME = 1.6;                       // width to height that cutscenes are framed for
+/** How far the wheel moves the camera in and out, as a share of its usual distance. Never close enough to fill the picture with him. */
+const ZOOM = { chase: [0.68, 1.9], drone: [0.6, 1.4], film: [0.85, 1.3] };
 const SWOOP = 0.9;                       // seconds to fly from one view to the other
 
 const around = (azimuth, pitch, d) => [Math.sin(azimuth) * Math.cos(pitch) * d, Math.sin(pitch) * d, Math.cos(azimuth) * Math.cos(pitch) * d];
@@ -25,6 +27,8 @@ export function clearDistance(physics, from, dir, distance) {
     for (const s of physics.near(x, z, 0.2)) {
       // Poles and stems are too thin to hide the hero. Untagged colliders are the map's invisible edge.
       if (!s.tag || s.reach < 0.2 || s.y1 < y - 0.12 || s.y0 > y + 0.12) continue;
+      // Small things nearer to the lens than to him are not drawn (see `near` in aim), so they need not push it up against his back.
+      if (s.reach < 1.4 && d > distance * 0.48) continue;
       if (Physics.footprint(s, x, z).d < 0.22) return Math.max(0.8, d - 0.25);
     }
   }
@@ -45,6 +49,8 @@ export class GameCamera {
     this.shift = [0, 0];                 // accumulated ground motion in pixels
     this.jolt = 0;                       // shaking left over from a blow
     this.clock = 0;
+    this.wheel = 1;                      // zoom asked for with the mouse wheel, and where the camera has got to
+    this.zoom = 1;
     this.steady = false;                 // reduced motion: never shake
     this.duel = 0;                       // 1 while a fight is framed from behind
     this.bias = null;                    // someone to keep in the picture beside the hero: { pos, weight }
@@ -87,6 +93,11 @@ export class GameCamera {
     this.idle = 0;
   }
 
+  /** Mouse wheel in pixels: away from you goes in, towards you goes out. */
+  zoomBy(pixels) { if (pixels) this.wheel = clamp(this.wheel * Math.exp(clamp(pixels, -400, 400) * 0.0011), ...ZOOM[this.shot ? 'film' : this.mode]); }
+  /** The zoom as far as this kind of view allows it. */
+  zoomed(kind) { return clamp(this.zoom, ...ZOOM[kind]); }
+
   /** Film from a fixed place instead of following the hero: { eye, target, fov in degrees }. null goes back to him. */
   film(shot) {
     this.leaving = null;
@@ -114,6 +125,7 @@ export class GameCamera {
   /** hero: { pos, vel, yaw, moving }. Hills lift the drone slowly; jumps and stairs do not. */
   update(dt, { pos, vel, yaw, moving }, physics, w, h) {
     const k = damp(5, dt);
+    this.zoom = lerp(this.zoom, this.wheel, damp(9, dt));
     const w2 = this.bias?.weight ?? 0, pull = [0, 2].map((i) => (this.bias ? clamp((this.bias.pos[i] - pos[i]) * w2, -2.4, 2.4) : 0));
     this.focus[0] = lerp(this.focus[0], pos[0] + vel[0] * 0.22 + pull[0], this.bias ? k * 0.6 : k);
     this.focus[2] = lerp(this.focus[2], pos[2] + vel[2] * 0.22 + pull[1], this.bias ? k * 0.6 : k);
@@ -139,7 +151,7 @@ export class GameCamera {
     if (this.shot) {
       const { eye, target, fov = 34, near = 0.12, far = 150 } = this.shot;
       // Shots are composed for a wide picture. In a narrower window the lens opens until as much fits from side to side.
-      const wide = clamp(FRAME / (w / h), 1, 2.4), lens = 2 * Math.atan(Math.tan(rad(fov) / 2) * wide);
+      const wide = clamp(FRAME / (w / h), 1, 2.4), lens = 2 * Math.atan(Math.tan(rad(fov) / 2) * wide * this.zoomed('film'));
       Object.assign(this, { eye, target, fov: lens, near, far, view: 1 });
       this.face();
     } else {
@@ -165,7 +177,7 @@ export class GameCamera {
     const old = this.size === `${w}x${h}` ? this.viewProj : null, anchor = this.anchor;
     this.size = `${w}x${h}`;
     this.viewProj = mul(perspective(this.fov, w / h, this.near, this.far), lookAt(this.eye, this.target));
-    this.anchor = add(this.eye, scale(this.forward, this.shot ? Math.hypot(...sub(this.target, this.eye)) : lerp(this.drone.distance, 14, this.blend)));
+    this.anchor = add(this.eye, scale(this.forward, this.shot ? Math.hypot(...sub(this.target, this.eye)) : lerp(this.drone.distance * this.zoomed('drone'), 14, this.blend)));
     // Scroll the glyph grid with what it covers, so characters stick to the world.
     if (old && anchor) {
       const a = project(old, anchor), b = project(this.viewProj, anchor);
@@ -185,11 +197,11 @@ export class GameCamera {
 
   /** Work out eye, target and lens for the current mix of the two views. */
   aim(physics, dt = 0) {
-    const t = smoothstep(0, 1, this.blend);
-    const droneEye = add(this.focus, around(this.drone.azimuth, this.drone.pitch, this.drone.distance));
+    const t = smoothstep(0, 1, this.blend), high = this.drone.distance * this.zoomed('drone'), back = this.zoomed('chase');
+    const droneEye = add(this.focus, around(this.drone.azimuth, this.drone.pitch, high));
     // Look past his shoulder rather than at the back of his hat.
     const right = [Math.cos(this.azimuth), 0, -Math.sin(this.azimuth)], dir = around(this.azimuth, this.pitch, 1);
-    const far_ = lerp(CHASE.distance, 6.1, this.duel), aside = lerp(CHASE.side, 0.95, this.duel);
+    const far_ = lerp(CHASE.distance, 6.1, this.duel) * back, aside = lerp(CHASE.side, 0.95, this.duel);
     if (physics && this.blend > 0) {
       const free = clearDistance(physics, this.pivot, normalize(add(scale(dir, far_), scale(right, aside))), far_);
       this.reach = free < this.reach ? free : lerp(this.reach, free, damp(3, dt));       // duck in at once, ease back out
@@ -204,7 +216,7 @@ export class GameCamera {
     // which leaves them out, but never so far that the ground at our feet would be cut away.
     const height = physics ? this.eye[1] - Math.max(physics.groundHeight(this.eye[0], this.eye[2]), physics.waterHeight(this.eye[0], this.eye[2])) : 1;
     this.near = this.blend > 0 ? clamp(Math.min(this.reach * 0.48, height * 0.85), 0.25, 3) : 6;
-    this.far = this.blend > 0 ? 150 : this.drone.distance + 62;
+    this.far = this.blend > 0 ? 150 : high + 62;
     this.forward = normalize(sub(this.target, this.eye));
     this.right = normalize(cross(this.forward, [0, 1, 0]));
     this.up = cross(this.right, this.forward);

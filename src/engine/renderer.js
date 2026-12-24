@@ -9,7 +9,7 @@ import { PAINT_FS } from './paint.js';
 import { PLANT_SHADOW_FS, PLANT_SHADOW_VS, PLANT_VS, Plants } from './plants.js';
 import { BITS_FS, LEAF_SHADOW_FS, LEAVES_FS, PLANTS_FS, SCENE_FS, SHADOW_FS, SKY_FS, SKY_VS } from './scene.js';
 import { SKIES, Textures } from './textures.js';
-import { TREAD_FS, TREAD_VS, Tread } from './tread.js';
+import { lampTiles } from './lamp-tiles.js';
 import { WATER_FS, WATER_MARK_FS } from './water.js';
 import { setBeams } from './beams.js';
 
@@ -108,7 +108,6 @@ export class Renderer {
       leaves: [S.SCENE_VS, LEAVES_FS],
       plants: [PLANT_VS, PLANTS_FS],
       plantShadow: [PLANT_SHADOW_VS, PLANT_SHADOW_FS],
-      tread: [TREAD_VS, TREAD_FS],
       particles: [S.PARTICLE_VS, BITS_FS],
       rain: [S.RAIN_VS, BITS_FS],
       sky: [SKY_VS, SKY_FS],
@@ -130,7 +129,10 @@ export class Renderer {
     this.bloom = new Bloom(gl, this.progs, target, this.wide);
     this.plants = new Plants(gl);
     this.plants.onReady = () => this.resetShadows();
-    this.tread = new Tread(gl, this.progs.tread, target, this.wide);
+    this.tiles = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.tiles);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R32UI, ...S.TILES);
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
     // Attributes that a mesh does not have take these values: a thing drawn once stands at the origin, unturned.
     gl.vertexAttrib4f(4, 0, 0, 0, 1);
     gl.vertexAttrib4f(5, 1, 0, 1, 1);
@@ -374,7 +376,6 @@ export class Renderer {
     gl.uniformMatrix4fv(u.uViewProj, false, matrix);
     gl.uniform1f(u.uTime, frame.time);
     gl.uniform1f(u.uGust, frame.weather.gust);
-    this.bindTextures(u, { uTread: this.tread.texture });      // two kinds of sampler may not share a unit, even unused
     plants.draw(u, lists, frame.hero, () => [1, 1, 1], 1);
   }
 
@@ -484,7 +485,7 @@ export class Renderer {
   /**
    * frame: { dt, time, camera:{eye,viewProj,right,up,near,far}, hero, lights, items,
    *          weather:{rain,snow,wet,flash,gust}, look (see LOOKS in maps/format.js), ripples: Float32Array of vec4,
-   *          walkers: [{ pos, vel, reach, weight }], particles, worldShift:[x,y], heroShift:[x,y] }
+   *          particles, worldShift:[x,y], heroShift:[x,y] }
    */
   render(frame) {
     const { gl, progs } = this;
@@ -494,10 +495,10 @@ export class Renderer {
     const level = frame.items.filter((i) => i.static);
     this.drawSunShadows(frame, level, sunDir);
     const lights = frame.lights.slice(0, S.MAX_LIGHTS);
-    gl.disable(gl.DEPTH_TEST);
-    gl.bindVertexArray(this.emptyVao);
-    this.tread.update(frame.walkers ?? [], hero, frame.dt);
-    gl.enable(gl.DEPTH_TEST);
+    this.tileBits = lampTiles(lights, camera, this.w / this.h, this.tileBits);
+    gl.activeTexture(gl.TEXTURE0 + 15);
+    gl.bindTexture(gl.TEXTURE_2D, this.tiles);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ...S.TILES, gl.RED_INTEGER, gl.UNSIGNED_INT, this.tileBits);
     this.drawLampShadows(frame, lights);
 
     // Lit 3D scene.
@@ -531,6 +532,7 @@ export class Renderer {
       gl.uniform1f(u.uFlash, weather.flash);
       gl.uniform4fv(u.uRipples, frame.ripples);
       gl.uniform1i(u.uLightCount, lights.length);
+      gl.uniform2f(u.uPicture, this.scene.w, this.scene.h);
       if (lights.length) {
         gl.uniform4fv(u.uLightPos, lights.flatMap((l) => [...l.pos, l.radius]));
         gl.uniform3fv(u.uLightCol, lights.flatMap((l) => l.color));
@@ -541,7 +543,7 @@ export class Renderer {
         gl.uniform4fv(u.uSlotPos, slots.flatMap((s) => (s ? [...s.pos, s.radius] : [0, 0, 0, 1])));
       }
       const { color, relief, sky, noise, leaves } = this.textures;
-      this.bindTextures(u, { ...this.shadeMaps, uLampShadow: this.lamp.depth, uNoise: noise, ...more }, { uPhoto: color, uRelief: relief, uSkyMap: sky, uLeaves: leaves });
+      this.bindTextures(u, { ...this.shadeMaps, uLampShadow: this.lamp.depth, uNoise: noise, uTiles: this.tiles, ...more }, { uPhoto: color, uRelief: relief, uSkyMap: sky, uLeaves: leaves });
       return u;
     };
     // The level's depth first, then its surfaces: each pixel is lit once, however many walls stand behind each other.
@@ -558,10 +560,9 @@ export class Renderer {
     // Trees on the map before those on the hills, which they mostly hide.
     this.drawItems(setup(progs.leaves), frame.items.filter((i) => i.mesh.leafy).sort((a, b) => !!a.mesh.scatter - !!b.mesh.scatter), camera.viewProj, camera.eye, LEAFY);
     // No depth pass first for plants, unlike walls: measured, it costs a little more than it saves.
-    let u = setup(progs.plants, { uTread: this.tread.texture });
+    let u = setup(progs.plants);
     const tint = look.plants ?? [1, 1, 1];
     gl.uniform1i(u.uFine, 0);
-    gl.uniform2fv(u.uTreadAt, this.tread.at);
     gl.uniformMatrix4fv(u.uModel, false, identity());
     this.plants.draw(u, this.plants.gather(camera.viewProj, camera.eye), camera.eye, () => tint, 14);
     this.drawOcclusion(camera);

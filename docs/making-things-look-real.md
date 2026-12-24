@@ -30,8 +30,9 @@ Judge the result in **Plain 3D** (map menu, or V), never through a filter.
 - They are scanned models from Poly Haven. A map only lists places: `src/maps/vegetation.js` decides which plant grows where, and
   objects add their own with `k.plant`. `look.hills` picks the trees on the hills, or `false` for none. `look.plants` tints them all.
 - Each has three versions: full, plain, and a picture on two crossed cards. `KINDS` in `src/engine/plants.js` says how far each
-  reaches, how much it sways and how much it bends. Shorter reaches are the first thing to try when a map is slow.
-- Everyone who walks presses the grass down (`src/engine/tread.js`). It rises again within about 14 seconds.
+  reaches and how much it sways. Shorter reaches are the first thing to try when a map is slow.
+- Wind moves the plants. Feet do not: bending grass underfoot was tried and taken out again.
+- From one distance to the next a plant dissolves into its lighter model grain by grain. It never shrinks or grows, which looked like trees flipping.
 - To add one: download it as glTF at 1k, add it to `tools/bake-plants.mjs`, run its job and then `merge`, name it in
   `vegetation.js`, and credit it in `plants/CREDITS.md`. `tests/plants.test.js` checks weight, trunks and places.
 - In a vertex shader, read shadow maps with `texture()`, never `textureLod()`: Direct3D refuses it, and the browser then turns
@@ -54,7 +55,8 @@ Judge the result in **Plain 3D** (map menu, or V), never through a filter.
 | `src/engine/finish.js` | Contact shade, reflections, film-like development |
 | `src/engine/bloom.js` | The glow round lamps, fire and the sun |
 | `src/engine/water.js` | Ponds and rivers: bent light, depth, mirror, foam, rain rings |
-| `src/engine/plants.js`, `src/engine/tread.js` | Drawing plants, and how they give way to feet |
+| `src/engine/plants.js` | Drawing plants |
+| `src/engine/lamp-tiles.js` | Which lamps are in the picture (all of them, up to 32), and which part of it each one lights |
 | `src/maps/vegetation.js` | What grows where |
 | `src/engine/textures.js` | List of photos and skies |
 | `tools/bake-textures.py` | Turns a downloaded photo into a texture |

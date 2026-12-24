@@ -1,7 +1,8 @@
 import { MATERIALS, MAT } from './materials.js';
 import { MAX_GLYPHS } from './glyphs.js';
 
-export const MAX_LIGHTS = 12;
+export const MAX_LIGHTS = 32;                  // one bit each in a tile of the lamp map
+export const TILES = [32, 18];
 export const MAX_RIPPLES = 8;
 
 export const HEAD = `#version 300 es
@@ -9,6 +10,20 @@ precision highp float;
 precision highp int;
 precision highp sampler2D;
 precision highp sampler2DShadow;
+`;
+/**
+ * Lamps, and which of them can matter where on the screen (lamp-tiles.js): the picture is cut into tiles, and each has one
+ * bit per lamp. A pixel only works through the few that reach it, so a whole town may be lit at once.
+ *   for (uint bits = lampsAt(uv); bits != 0u; bits &= bits - 1u) { int i = lowest(bits); ... }
+ */
+export const LAMPS = `
+uniform int uLightCount;
+uniform vec4 uLightPos[${MAX_LIGHTS}];   // xyz + radius
+uniform vec3 uLightCol[${MAX_LIGHTS}];
+uniform highp usampler2D uTiles;
+uniform vec2 uPicture;                   // size of what is drawn into, in pixels
+uint lampsAt(vec2 uv) { return texelFetch(uTiles, ivec2(clamp(uv, 0.0, 0.9999) * vec2(${TILES[0]}, ${TILES[1]})), 0).r; }
+int lowest(uint m) { return int(log2(float(m & (~m + 1u))) + 0.5); }
 `;
 export const MATERIAL_DEFINES = MATERIALS.map((m) => `#define M_${m.name} ${m.id}`).join('\n');
 

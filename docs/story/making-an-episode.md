@@ -11,7 +11,8 @@ What episode 1 taught us, so the next one starts further ahead. An episode is on
 
 ## Pictures
 
-- Start wide, stay wide. Knees-up is the usual distance (`on`, `pair`, `over`). Close is for hands and things, not faces.
+- No close-ups, of anything. `shot`, `on`, `pair` and `over` step back by themselves until the picture is at least `WIDE` (3.7 m) from top to bottom at its subject, and the test fails on anything closer. The player zooms with the mouse wheel, within limits, in play and in scenes.
+- A small thing that matters has to be told in another way: a line, a sound, a look, someone picking it up.
 - Two people talking: `pair` first. It fixes the side the camera stays on; every `over` after it keeps to that side.
 - Whoever speaks can be seen, or their caption gets an arrow. The test fails if someone stands in front of them.
 - One picture that holds the whole action beats three cuts. Cut on an action or a sound.

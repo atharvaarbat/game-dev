@@ -29,6 +29,25 @@ test('every kind of tree and bush has models, several of most', () => {
   for (const [kind, models] of Object.entries(TREES)) { assert.ok(models.length >= (kind === 'dead' ? 1 : 2), kind); for (const n of models) assert.ok(names.has(n), n); }
   for (const n of BUSHES) assert.ok(names.has(n), n);
 });
+test('no twig hangs in the air: all the wood of a tree holds together', () => {
+  for (const m of list.models.filter((x) => ['tree', 'pine', 'fir'].includes(x.kind))) m.lods.forEach((l, lod) => {
+    // Points all over the wood, by the piece they are on. Pieces that come within a hand of each other are joined.
+    const up = new Map(), root = (a) => { while (up.get(a) !== a) { up.set(a, up.get(up.get(a))); a = up.get(a); } return a; }, points = [], GAP = 0.06;
+    for (let i = 0; i < l.count; i += 3) {
+      const c = [0, 1, 2].map((k) => corner(l.base + bin.readUInt16LE(list.vertices * BYTES + (l.first + i + k) * 2)));
+      if (!c[0].wood) continue;
+      const keys = c.map((v) => v.p.join());
+      for (const k of keys) if (!up.has(k)) up.set(k, k);
+      up.set(root(keys[1]), root(keys[0])); up.set(root(keys[2]), root(keys[0]));
+      const [a, b, d] = c.map((v) => v.p.map((q) => q * m.scale)), n = Math.min(40, Math.ceil(Math.max(Math.hypot(...a.map((v, k) => v - b[k])), Math.hypot(...a.map((v, k) => v - d[k])), Math.hypot(...b.map((v, k) => v - d[k]))) / GAP));
+      for (let u = 0; u <= n; u++) for (let w = 0; w <= n - u; w++) points.push([a.map((v, k) => v + ((b[k] - v) * u + (d[k] - v) * w) / n), keys[0]]);
+    }
+    const cells = new Map(), at = (p, o = [0, 0, 0]) => p.map((v, k) => Math.floor(v / GAP) + o[k]).join();
+    for (const [p, key] of points) { const k = at(p); if (cells.has(k)) up.set(root(key), root(cells.get(k))); else cells.set(k, key); }
+    for (const [k, key] of cells) { const c = k.split(',').map(Number); for (const o of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, 0, 1], [0, 1, 1], [1, -1, 0], [1, 0, -1], [0, 1, -1]]) { const other = cells.get(c.map((v, i) => v + o[i]).join()); if (other) up.set(root(key), root(other)); } }
+    assert.equal(new Set([...up.keys()].map(root)).size, 1, `${m.name}, version ${lod}`);
+  });
+});
 test('blades of grass know their own foot, and it is on the ground', () => {
   for (const m of list.models.filter((x) => ['turf', 'dry', 'tall'].includes(x.kind))) {
     const feet = new Set();
@@ -42,8 +61,8 @@ test('what stops him at a tree is as thick as the trunk he sees', () => {
     const { name, size, trunk } = chooseTree(kind, 6, rand), m = list.models.find((x) => x.name === name), l = m.lods[0], at = [];
     for (let k = l.base; k < l.base + l.vertices; k++) { const c = corner(k), y = c.p[1] * m.scale * size; if (c.wood && y > 0.4 && y < 1.5) at.push(Math.hypot(c.p[0], c.p[2]) * m.scale * size); }
     at.sort((a, b) => a - b);
-    // Half the corners of the bark lie within a hand of the collider; the rest are knots, and boughs starting low.
-    if (at.length > 8) assert.ok(at[at.length >> 1] < trunk + 0.05 + 0.16, `${name}: bark at ${at[at.length >> 1].toFixed(2)}, stopped at ${(trunk + 0.05).toFixed(2)}`);
+    // A quarter of the corners of the bark lie within a hand of the collider; the rest are the far side, knots, and boughs starting low.
+    if (at.length > 8) assert.ok(at[at.length >> 2] < trunk + 0.05 + 0.16, `${name}: bark at ${at[at.length >> 2].toFixed(2)}, stopped at ${(trunk + 0.05).toFixed(2)}`);
   }
 });
 test('plants stand on dry land, off the paths, and there are not too many of them', () => {

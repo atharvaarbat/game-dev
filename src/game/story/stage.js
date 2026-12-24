@@ -1,6 +1,7 @@
 import { MAT } from '../../engine/materials.js';
 import { add, angleDelta, clamp, lerp, mul, rotX, rotY, rotZ, scaling, translation } from '../../engine/math.js';
 import { MeshBuilder } from '../../engine/mesh.js';
+import { Physics } from '../../engine/physics.js';
 import { LOOKS } from '../../maps/format.js';
 import { person } from '../cast/index.js';
 import { Actor, cast } from './actor.js';
@@ -11,6 +12,8 @@ import { Director } from './director.js';
 const LIGHT = ['sun', 'dir', 'sky', 'earth', 'mist', 'paper', 'lamps', 'sound'];
 const SKIP = 0.8;                        // seconds to hold the key
 const ease = (t) => t * t * (3 - 2 * t);
+/** No close-ups: every picture shows at least this many metres from top to bottom where its subject stands. */
+export const WIDE = 3.7;
 const GAP = 0.25;                        // seconds between two captions, so the change is seen
 const BODIES = { crier: 'Crier', messenger: 'Messenger', villager1: 'Noodle seller', villager2: 'Boat mender' };
 
@@ -141,13 +144,45 @@ export class Stage {
   /** Film from `eye` towards `at`. With `time` the camera glides there from where it is, also out of play.
    * A held shot is never quite still: it leans in by `drift` of its distance, too slowly to notice. */
   shot(eye, at, fov = 34, time = 0, { drift = 0.035 } = {}) {
+    [eye, fov] = this.stepBack(eye, at, fov);
     const { camera } = this, now = () => (this.take ? this.current() : { eye: camera.eye, target: camera.target, fov: (2 * Math.atan(Math.tan(camera.fov / 2) / Math.max(1, Math.min(2.4, 1.6 / (camera.aspect ?? 1.6)))) * 180) / Math.PI });
     const to = { eye, target: at, fov }, from = time ? now() : to;
     this.take = { from, to, t: 0, time, cut: !time, drift };
     this.onShot?.({ part: this.director.part?.id, eye, at, fov, time });
     this.film();
   }
-  /** Film one person from the knees up or so. `angle` in degrees round from their front, `up` the height looked at. Faces are left to the player's imagination. */
+  /**
+   * Move a lens that is too close away from what it films until the picture is WIDE. Where a wall or the ground is in the
+   * way it goes round a little, or up, or takes a wider lens.
+   */
+  stepBack(eye, at, fov) {
+    const far = (f) => WIDE / 2 / Math.tan((f * Math.PI) / 360), d = eye.map((v, i) => v - at[i]), l = Math.hypot(...d);
+    if (l >= far(fov)) return [eye, fov];
+    const flat = Math.hypot(d[0], d[2]) || 1e-3, way = Math.atan2(d[0], d[2]), up = Math.atan2(d[1], flat);
+    for (const f of [Math.max(fov, 36), 42, 48, 55]) for (const lift of [0, 0.1, 0.22, 0.36]) for (const swing of [0, 0.15, -0.15, 0.32, -0.32]) {
+      const r = Math.max(l, far(f)), a = Math.max(up, -0.05) + lift, to = [at[0] + Math.sin(way + swing) * Math.cos(a) * r, at[1] + Math.sin(a) * r, at[2] + Math.cos(way + swing) * Math.cos(a) * r];
+      if (this.sees(to, at)) return [to, f];
+    }
+    return [eye, (Math.atan(WIDE / 2 / l) * 360) / Math.PI];
+  }
+  /** Nothing solid and nobody else between a lens and what it films, and room for the lens itself. */
+  sees(eye, at) {
+    const { physics } = this, d = at.map((v, i) => v - eye[i]), l = Math.hypot(...d);
+    if (eye[1] < Math.max(physics.groundHeight(eye[0], eye[2]), physics.waterHeight(eye[0], eye[2])) + 0.3) return false;
+    for (const a of [this.hero, ...this.people.values()]) {
+      const top = a.pos[1] + 1.8 * a.p.size, x = a.pos[0] - eye[0], z = a.pos[2] - eye[2], flat = Math.hypot(d[0], d[2]) || 1, along = (x * d[0] + z * d[2]) / flat;
+      if (!a.visible || Math.hypot(a.pos[0] - at[0], a.pos[2] - at[2]) < 0.9) continue;
+      if (Math.hypot(x, z) < 1.4 && eye[1] < top + 0.5) return false;
+      if (along > 0 && along < flat && Math.abs(x * d[2] - z * d[0]) / flat < 0.45 && eye[1] + (d[1] * along) / flat < top) return false;
+    }
+    for (let k = 0; k < l - 0.7; k += 0.1) {
+      const [x, y, z] = eye.map((v, i) => v + (d[i] / l) * k), room = k < 0.3 ? 0.3 : 0.08;
+      if (y < physics.groundHeight(x, z) + 0.12) return false;
+      for (const c of physics.near(x, z, room)) if (c.tag && (c.reach > 0.25 || k < 0.3) && c.y1 > y && c.y0 < y && Physics.footprint(c, x, z).d < room) return false;
+    }
+    return true;
+  }
+  /** Film one person, head to foot and some room around. `angle` in degrees round from their front, `up` the height looked at. */
   on(id, { angle = 32, dist = 3.6, up = 1.12, rise = 0.10, fov = 32, side = 0, time = 0, lead = 0 } = {}) {
     const a = this.who(id), size = a.p.size, yaw = a.turn ?? a.yaw, way = yaw + (angle * Math.PI) / 180, [x, y, z] = a.pos;
     const at = [x + Math.cos(way) * side + Math.sin(yaw) * lead, y + up * size, z - Math.sin(way) * side + Math.cos(yaw) * lead];

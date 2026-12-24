@@ -16,7 +16,6 @@ export class Level {
     this.fx = effects;
     this.ground = { static: true, mesh: renderer.level(this.world.mesh) };
     renderer.plants.plant(this.world.plants);
-    renderer.tread.wipe();
     this.copies = this.world.scatters.map(({ noShadow, ...batch }) => ({ static: true, noShadow, mesh: renderer.scatter(batch) }));
     this.props = new Props(renderer, this.world, effects);
     this.hangings = new Hangings(renderer, this.world.hangings, wind);

@@ -1,7 +1,8 @@
 import { MAT } from './materials.js';
 import { BEAMS } from './beams.js';
 import { CUBE, FACES, FACE_SCALE, SHADOW_SLOTS } from './light-shadows.js';
-import { FAST_NOISE, HALO, HAZE, HEAD, MATERIAL_DEFINES, MAX_LIGHTS } from './shaders.js';
+import { FAST_NOISE, HALO, HAZE, HEAD, LAMPS, MATERIAL_DEFINES, MAX_LIGHTS } from './shaders.js';
+import { DISSOLVE } from './plants.js';
 import { SKYLIGHT, SURFACES } from './surfaces.js';
 
 /**
@@ -84,9 +85,7 @@ ${SUNSHADE}
 uniform float uTime, uRain, uWet, uFlash;
 uniform bool uFine;          // drawn on the small hero glyph grid
 uniform bool uWorn;          // rigid part of a figure, so patterns can stick to it
-uniform int uLightCount;
-uniform vec4 uLightPos[${MAX_LIGHTS}];   // xyz + radius
-uniform vec3 uLightCol[${MAX_LIGHTS}];
+${LAMPS}
 uniform vec3 uLightSlot[${MAX_LIGHTS}];  // shadow slot (-1 = none), shadow strength, halo
 uniform vec4 uSlotPos[${SHADOW_SLOTS}];  // where each cached shadow was drawn from, radius
 uniform sampler2DShadow uLampShadow;
@@ -141,6 +140,7 @@ vec2 rainRings(vec2 p) {
 ${only ? `
 uniform sampler2DArray uLeaves, uPlants;
 #ifdef ONLY_PLANTS
+${DISSOLVE}
 in vec4 vLit;
 #endif
 vec3 alb, glow;
@@ -191,6 +191,7 @@ vec3 mirrored(vec3 f0, float rough, float nv) {
 void main() {
   vec3 n = normalize(vNormal), view = normalize(uCam - vPos);
 #ifdef ONLY_PLANTS
+  if (dissolved()) discard;
   vec3 burning = vec3(0.0);
   vec4 leaf = texture(uPlants, vec3(vUv, float(vKind.y)));
   vec2 grain = fwidth(vUv) * float(textureSize(uPlants, 0).x);
@@ -366,10 +367,9 @@ void main() {
   }
   float reach = length(uCam - vPos);
 
-#ifdef ONLY_PLANTS
-  if (lawn) light += vLit.rgb;
-#endif
-  for (int i = 0; i < uLightCount; i++) {
+  vec3 dark = light;
+  for (uint bits = lampsAt(gl_FragCoord.xy / uPicture); bits != 0u; bits &= bits - 1u) {
+    int i = lowest(bits);
     air += uLightCol[i] * uLightSlot[i].z * lampHalo(uLightPos[i].xyz - uCam, -view, reach);
 #ifdef ONLY_PLANTS
     if (lawn) continue;                  // its lamp light came with the corners; only the glow in the air is left to add
@@ -394,6 +394,10 @@ void main() {
       if (coat > 0.0) film += uLightCol[i] * fall * shade * shine(top_, d, view, 0.012 + size_, vec3(0.04));
     }
   }
+
+#ifdef ONLY_PLANTS
+  if (lawn) light += vLit.rgb;
+#endif
 
   // What the surface mirrors: sky above, dim ground below. Smooth wet ground gets the real picture later.
   vec3 mirror = mirrored(f0, rough, nv);
@@ -432,7 +436,9 @@ void main() {
       c = mix(c, uSky * 1.1 + light * 0.10, min(mist * 0.22, 0.6));
     }
     float veil = 1.0 - exp(-pow(reach / mix(125.0, 46.0, clamp(uMist * 0.35 + uRain * 0.45, 0.0, 1.0)), 1.6));
-    c = mix(c * mix(1.0, uBeamCount > 0 ? 1.0 : 0.25, smoothstep(9.0, 30.0, far)), mix(c, haze(-view), veil), uView);
+    // From above, the land around him sinks into the dark, but not what a lamp lights, nor the lamp.
+    float lamplit = clamp(max(dot(light - dark, vec3(0.6)), max(glow.r, glow.g) * 2.0), 0.0, 1.0);
+    c = mix(c * mix(1.0, uBeamCount > 0 ? 1.0 : 0.25, smoothstep(9.0, 30.0, far) * (1.0 - lamplit)), mix(c, haze(-view), veil), uView);
     real_ *= 1.0 - veil * uView;
   }
   if (!unlit) c += air * AIR;
@@ -464,9 +470,7 @@ in vec3 vDir;
 uniform vec3 uMoonDir, uSunColor, uSky;
 uniform float uTime, uRain, uMist, uFlash;
 uniform vec3 uCam;
-uniform int uLightCount;
-uniform vec4 uLightPos[${MAX_LIGHTS}];
-uniform vec3 uLightCol[${MAX_LIGHTS}];
+${LAMPS}
 uniform vec3 uLightSlot[${MAX_LIGHTS}];
 layout(location=0) out vec4 oColor;
 layout(location=1) out vec4 oData;
@@ -501,7 +505,7 @@ void main() {
   c = mix(haze(d), c, smoothstep(0.0, 0.10 + 0.12 * clamp(uMist * 0.5 + uRain * 0.5, 0.0, 1.0), d.y));
   c += uSky * uFlash * 6.0 * (0.4 + thick);
   // Lamps seen against the sky carry the same halo as lamps seen against a wall.
-  for (int i = 0; i < uLightCount; i++) c += uLightCol[i] * uLightSlot[i].z * lampHalo(uLightPos[i].xyz - uCam, d, 1e4) * AIR;
+  for (uint bits = lampsAt(gl_FragCoord.xy / uPicture); bits != 0u; bits &= bits - 1u) { int i = lowest(bits); c += uLightCol[i] * uLightSlot[i].z * lampHalo(uLightPos[i].xyz - uCam, d, 1e4) * AIR; }
   oColor = vec4(c, 0.0);
 }`;
 
