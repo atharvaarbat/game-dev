@@ -32,8 +32,8 @@ export default {
     { type: 'barrel', x: -8.5, z: -5.6 }, { type: 'barrel', x: 1.4, z: -4.6 }, { type: 'barrel', x: 20.6, z: -5.2 }, { type: 'barrel', x: -21.2, z: -4.8 },
     { type: 'signpost', x: -22.8, z: 5.2, turn: 20 }, { type: 'signpost', x: 14.2, z: -0.9, turn: -10 }, { type: 'pier', x: 11.6, z: -15, length: 4, turn: 0 },
     { type: 'stump', x: -8.6, z: -10.6 }, { type: 'bush', x: -17.6, z: -1.2, r: 0.55, flower: 'pink' }, { type: 'bush', x: 25, z: 3.6, r: 0.7, flower: 'white' }, { type: 'bush', x: 12.4, z: 13.2, r: 0.7 },
-    ...[['crate', -9.8, -2.4], ['crate', -9.7, -3.4], ['jar', -6, -2.6], ['jar', -5.5, -1.5], ['chest', -21.8, 7], ['crate', 2.9, 6.7], ['jar', -2.9, 6.4], ['jar', -3.1, 7.2],
-      ['crate', 19.8, -2.3], ['jar', 15.5, -2], ['crate', 29.5, 3.6], ['chest', 29.4, 4.8], ['jar', -23, 0], ['stone', 13.9, -3.4], ['crate', -16.4, -13]].map(([type, x, z]) => ({ type, x, z, size: type === 'jar' ? 0.65 : 0.75 })),
+    ...[['crate', -8.95, -2.4], ['crate', -8.9, -3.4], ['jar', -6, -2.6], ['jar', -5.5, -1.5], ['chest', -21.8, 7], ['crate', 2.9, 6.7], ['jar', -2.9, 6.4], ['jar', -3.1, 7.2],
+      ['crate', 19.8, -2.3], ['jar', 15.5, -2], ['crate', 29.5, 3.6], ['chest', 29.4, 4.8], ['jar', -23, 0], ['stone', 12.9, -3.4], ['crate', -16.4, -13]].map(([type, x, z]) => ({ type, x, z, size: type === 'jar' ? 0.65 : 0.75 })),
   ],
   scatter: [
     { type: 'tree', count: 11, area: 'edge', gap: 1.4, kind: ['maple', 'oak', 'pine'], h: [5.5, 7.5] },

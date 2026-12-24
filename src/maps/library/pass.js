@@ -17,7 +17,7 @@ export default {
     { type: 'bale', x: -21, z: -3.9 }, { type: 'boat', x: -10.4, z: 18.6, turn: 20 },
     { type: 'cart', x: 18.6, z: 1.6, turn: 15 }, { type: 'signpost', x: 13.6, z: 7.2, turn: -20 }, { type: 'barrel', x: 12.3, z: -3.4 }, { type: 'barrel', x: -20.9, z: -5.6 },
     { type: 'stump', x: -3.6, z: 8.6 }, { type: 'log', x: 13.8, z: 13.2, turn: 25 }, { type: 'pier', x: -14, z: 10.4, length: 4, turn: 90 },
-    ...[['chest', -7, -8], ['chest', -7, -7], ['crate', -8.1, -7.8], ['crate', -19.4, -8.2], ['crate', -19.3, -7.2], ['jar', -18.2, -8.4], ['crate', 14, 11.4], ['crate', 14.9, 10.6], ['stone', -0.6, -3], ['stone', -0.6, 7], ['jar', 13.6, -0.4]]
+    ...[['chest', -7, -8], ['chest', -7, -7], ['crate', -8.1, -7.8], ['crate', -19.3, -7.8], ['crate', -19.2, -6.8], ['jar', -17.9, -8.7], ['crate', 14, 11.4], ['crate', 14.9, 10.6], ['stone', -0.6, -3], ['stone', -0.6, 7], ['jar', 13.6, -0.4]]
       .map(([type, x, z]) => ({ type, x, z, size: type === 'jar' ? 0.7 : 0.8 })),
   ],
   scatter: [

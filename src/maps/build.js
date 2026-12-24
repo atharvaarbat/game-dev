@@ -36,11 +36,14 @@ function buildPiece(o, terrain, C, seed) {
     block: (x, by, z, sx, sy, sz, spin = 0) => piece.boxes.push({ at: [...W([x, by, z]), sx, sy, sz, turn + spin], tag: family(mb.mat) }),
     solid: (x, by, z, sx, sy, sz) => { mb.box(x, by, z, sx, sy, sz); k.block(x, by, z, sx, sy, sz); },
     post: (x, z, r, y0, y1) => { const p = W([x, 0, z]); piece.posts.push({ at: [p[0], p[2], r, y + y0, y + y1], tag: family(mb.mat) }); },
+    /** Solid along a line on the ground, from [x, z] to [x, z]: rails, shafts, beams. */
+    rail: ([ax, az], [bx, bz], y0, y1, thick) => k.block((ax + bx) / 2, (y0 + y1) / 2, (az + bz) / 2, Math.hypot(bx - ax, bz - az), y1 - y0, thick, -Math.atan2(bz - az, bx - ax)),
     pole: (x, z, h) => {
       const g = k.ground(x, z);
       mb.paint(MAT.LACQUER, C.wood).beam([x, g - 0.2, z], [x, g + h, z], 0.075, 0.055, 7);
       mb.paint(MAT.STONE, C.darkStone).box(x, g + 0.12, z, 0.4, 0.3, 0.4);
       k.post(x, z, 0.16, g - 1, g + h);
+      k.block(x, g + 0.12, z, 0.4, 0.3, 0.4);
     },
     light: (p, radius, base, flicker = 0.12, sway = 0) => piece.lights.push({ pos: W(p), radius, base, flicker, sway, phase: rand() * 100,
       // Buildings light the ground from a point in mid-air outside their windows. Nothing is there to glow.

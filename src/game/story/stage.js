@@ -333,6 +333,22 @@ export class Stage {
     const { hero } = this;
     if (hero.visible) { hero.want = this.playing ? move : [0, 0]; hero.run = run; hero.step(dt); }
     this.fight?.update(dt);
+    if (this.playing) this.elbow();
+  }
+  /** The hero walks round people, not through them. In a fight the fight sees to it. */
+  elbow() {
+    const p = this.hero.p, at = p.body.pos, foes = this.fight?.foes ?? [];
+    let touched = false;
+    for (const a of this.people.values()) {
+      if (a === this.hero || !a.visible || foes.some((f) => f.actor === a)) continue;
+      const dx = at[0] - a.pos[0], dz = at[2] - a.pos[2], d = Math.hypot(dx, dz) || 0.01, over = 0.62 * (a.p.size ?? 1) - d;
+      if (over <= 0 || Math.abs(at[1] - a.pos[1]) > 1.5) continue;
+      at[0] += (dx / d) * over; at[2] += (dz / d) * over;
+      const into = (p.body.vel[0] * dx + p.body.vel[2] * dz) / d;
+      if (into < 0) { p.body.vel[0] -= (into * dx) / d; p.body.vel[2] -= (into * dz) / d; }
+      touched = true;
+    }
+    if (touched) p.physics.pushOut(p.body);
   }
   struck(at, yaw, move) { if (this.playing) this.fight?.strike(at, yaw, move); }
 

@@ -146,14 +146,18 @@ export class Fight {
 
   /** People are solid to each other, but nobody is a wall. */
   keepApart() {
-    const all = [{ pos: this.hero.body.pos, w: 0.35 }, ...this.standing.map((f) => ({ pos: f.actor.pos, w: f.kind === 'boar' ? 0.15 : 0.6 }))];
+    const all = [{ p: this.hero, pos: this.hero.body.pos, w: 0.35 }, ...this.standing.map((f) => ({ p: f.actor.p, pos: f.actor.pos, w: f.kind === 'boar' ? 0.15 : 0.6 }))];
+    const moved = new Set();
     all.forEach((a, i) => all.slice(i + 1).forEach((b) => {
       const dx = b.pos[0] - a.pos[0], dz = b.pos[2] - a.pos[2], d = Math.hypot(dx, dz) || 0.01, over = 0.78 - d;
       if (over <= 0) return;
       const s = over / d / (a.w + b.w);
       a.pos[0] -= dx * s * a.w; a.pos[2] -= dz * s * a.w;
       b.pos[0] += dx * s * b.w; b.pos[2] += dz * s * b.w;
+      moved.add(a.p); moved.add(b.p);
     }));
+    // Being shoved must not put anyone into a wall.
+    for (const p of moved) p.physics.pushOut(p.body);
   }
   contain(pos, slack) {
     const a = this.arena;

@@ -164,6 +164,25 @@ test('every shot is clear: no lens in a wall, nothing solid in the way, no face 
   assert.ok(shots > 50);
   assert.deepEqual(bad, []);
 });
+test('nobody walks through walls, things or each other, in scenes or in play', async () => {
+  const { s, frame } = await theatre(), act = bot(s), hits = new Map();
+  const note = (key, depth, a) => { const h = hits.get(key) ?? { frames: 0, depth: 0 }; h.frames++; if (depth > h.depth) Object.assign(h, { depth, at: a.pos.map((v) => +v.toFixed(2)) }); hits.set(key, h); };
+  s.director.start(episode);
+  for (let n = 0; n < 60 * 600 && s.active; n++) {
+    if (s.director.filming) { s.pressed = n % 40 === 0; frame(); } else frame(act());
+    const people = [...s.people.entries()].filter(([, a]) => a.visible), part = s.director.part?.id;
+    for (const [id, a] of people) {
+      const [x, y, z] = a.pos;
+      // Untagged colliders are the edge of the map, where people wait to come on.
+      if (!a.route?.leg && a.p.body.grounded) for (const w of a.world.near(x, z, 0.3)) if (w.tag && w.y1 > y + 0.36 && w.y0 < y + 1.7) {
+        const depth = 0.3 - Physics.footprint(w, x, z).d;
+        if (depth > 0.12) note(`${part}: ${id} in ${w.tag} at ${w.x.toFixed(1)}, ${w.z.toFixed(1)}`, depth, a);
+      }
+      for (const [o, b] of people) if (o > id && Math.abs(y - b.pos[1]) < 1.2) { const d = Math.hypot(x - b.pos[0], z - b.pos[2]); if (d < 0.34) note(`${part}: ${id} and ${o}`, 0.34 - d, a); }
+    }
+  }
+  assert.deepEqual([...hits].filter(([, h]) => h.frames > 6), []);
+});
 test('captions: two short lines at most, long enough to read, and nothing lost', () => {
   const lines = readFileSync('src/game/story/episode1.js', 'utf8').match(/(?:say|bark)\('[^']+', '([^']+)'/g).map((m) => m.match(/, '([^']+)'$/)[1]);
   assert.ok(lines.length > 30);

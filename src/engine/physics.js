@@ -93,10 +93,15 @@ export class Physics {
     return top;
   }
 
-  /** ch: { pos, vel, radius, height, grounded } */
-  moveCharacter(ch, dt) {
-    ch.vel[1] += GRAVITY * dt;
-    ch.pos = add(ch.pos, scale(ch.vel, dt));
+  /** Lowest underside above a walker's head at `y`, or Infinity in the open. */
+  ceiling(x, y, z, radius) {
+    let low = Infinity;
+    for (const s of this.near(x, z, radius)) if (s.y0 >= y - 0.02 && s.y0 < low && Physics.footprint(s, x, z).d < radius) low = s.y0;
+    return low;
+  }
+
+  /** Move a walker out of every wall, post and rail he overlaps, and take away the speed that carried him in. */
+  pushOut(ch) {
     for (let pass = 0; pass < 3; pass++) {
       for (const s of this.near(ch.pos[0], ch.pos[2], ch.radius)) {
         if (s.y1 <= ch.pos[1] + STEP_HEIGHT || s.y0 >= ch.pos[1] + ch.height) continue;
@@ -109,6 +114,17 @@ export class Physics {
         if (vn < 0) { ch.vel[0] -= vn * nx; ch.vel[2] -= vn * nz; }
       }
     }
+  }
+
+  /** ch: { pos, vel, radius, height, grounded } */
+  moveCharacter(ch, dt) {
+    ch.vel[1] += GRAVITY * dt;
+    // Jumping under something stops at it; without this he would end up inside it and be thrown out sideways.
+    const rise = ch.vel[1] * dt, room = rise > 0 ? this.ceiling(ch.pos[0], ch.pos[1] + ch.height, ch.pos[2], ch.radius) - ch.height - ch.pos[1] : Infinity;
+    if (rise > room) ch.vel[1] = Math.max(0, room) / dt;
+    ch.pos = add(ch.pos, scale(ch.vel, dt));
+    if (rise > room) ch.vel[1] = 0;
+    this.pushOut(ch);
     const top = this.supportHeight(...ch.pos, ch.radius);
     // While grounded, stick to small drops so stairs and slopes stay walkable.
     const stick = ch.grounded && ch.vel[1] <= 0 ? STEP_HEIGHT : 0;

@@ -1,5 +1,5 @@
 import { MAT } from '../../engine/materials.js';
-import { clamp, mul, rotZ, translation } from '../../engine/math.js';
+import { clamp, lerp, mul, rotZ, translation } from '../../engine/math.js';
 import { nameTag } from '../samurai.js';
 
 /** Where things are on the river town map. */
@@ -139,7 +139,7 @@ const shed = {
     // One picture for all of it: the man asleep on the left, the girl at work on the right.
     s.shot([-26.7, y + 1.45, -2.7], [-27.6, y + 0.85, -8.0], 40);
     yield 1.0;
-    suzu.go([[-26.0, -5.0], [-26.6, -6.2], [-26.85, -8.55]], { speed: 1.25, face: Math.PI / 2 });
+    suzu.go([[-26.0, -5.0], [-26.7, -6.2], [-26.96, -8.55]], { speed: 1.25, face: Math.PI / 2 });
     yield () => !suzu.walking;
     suzu.arrive();
     yield 0.4;
@@ -186,8 +186,8 @@ const flight = (s) => () => {
   const a = s.who('suzu').pos, b = s.hero.pos, d = Math.hypot(a[0] - b[0], a[2] - b[2]);
   return clamp(7.35 - d * 0.235, 3.4, 6.7);
 };
-const ROOFS = [[-22.4, -4.0], [-16.4, -4.0, { y: 3.4 }], [-12, -5.2], [-8.3, -5.3], [-5.7, -5.3, { jump: true, y: 4.6 }], [1.7, -5.2], [4.4, -5.3, { jump: true, y: 4.6 }], [11.4, -4.6], [13.4, -0.9, { jump: true, y: 0.4 }], [18, -1.2], [22, -1.4]];
-const BOATS = [[23.4, -6.6], [24.6, -9.5], [28.4, -9.6, { y: 0.4 }], [29.4, -8.2, { jump: true, y: 0.4 }], [29.4, -6.0], [29.2, -3.4, { jump: true, y: 0.4 }], [29.2, -1.0], [29.0, 1.6, { jump: true, y: 0.4 }], [29.0, 3.9], [26.0, 7.2, { jump: true, y: 0.5 }]];
+const ROOFS = [[-22.4, -4.0], [-16.4, -4.0, { y: 3.4 }], [-12, -5.2], [-8.3, -5.3], [-5.7, -5.3, { jump: true, y: 4.6 }], [1.7, -5.2], [4.4, -5.3, { jump: true, y: 4.6 }], [11.4, -4.6], [13.4, -0.3, { jump: true, y: 0.4 }], [17.4, 0.0], [22, -1.4]];
+const BOATS = [[23.3, -6.6], [23.4, -9.3], [24.8, -9.6], [28.4, -9.6, { y: 0.4 }], [29.4, -8.2, { jump: true, y: 0.4 }], [29.4, -6.0], [29.2, -3.4, { jump: true, y: 0.4 }], [29.2, -1.0], [29.0, 1.6, { jump: true, y: 0.4 }], [29.0, 3.9], [26.0, 7.2, { jump: true, y: 0.5 }]];
 /** Follow her until `near`, or lose her. `calls`: what she shouts, each once its test on her position passes. */
 function* pursue(s, near, calls) {
   let seen = s.clock;
@@ -373,7 +373,11 @@ const square = {
     s.shot([12.6, y + 1.5, 15.0], [10.9, y + 1.0, 11.9], 40);
     yield 0.9;
     yield* s.say('Boat mender', 'Yohei? But he buried my wife.');
-    for (const [who, x] of CROWD) { const a = s.who(idOf(who)); a.go([[x < 12 ? 4.5 : 19.5, 9.4], [x < 12 ? 1.5 : 22.5, 8.4]], { speed: 2.6 + Math.abs(x - 12) * 0.22 }); }
+    // Everyone runs for the nearer side in a lane of his own, so that nobody runs through anybody.
+    for (const side of [-1, 1]) CROWD.filter(([, x]) => (x < 12 ? -1 : 1) === side).sort((a, b) => a[2] - b[2]).forEach(([who, x, z], k) => {
+      const lane = 8.6 + k * 0.85;
+      s.who(idOf(who)).go([[12 + side * 6.2, lerp(z, lane, 0.6)], [12 + side * (10.9 - (k % 2) * 0.8), lane]], { speed: 2.6 + Math.abs(x - 12) * 0.22, face: -side * Math.PI / 2 });
+    });
     s.shot([14.8, y + 5.4, 25.2], [11.8, y + 0.6, 14.2], 40);
     yield* s.say('Daihachi', 'One of the eight, alive, and digging graves. Do you know what they pay for you?');
     s.put('thug1', 2.6, 12.4, 90); s.put('thug2', 21.8, 12.0, -90); s.put('thug3', 12.6, 7.9, 0);

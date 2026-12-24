@@ -11,6 +11,14 @@ Judge the result in **Plain 3D** (map menu, or V), never through a filter.
 - Leaves: `mb.card(LEAF.maple, corners, normal)`, one twig per card. `growTree` and `growBush` do it for you.
 - Two faces in one plane flicker as soon as their grain differs. `tests/flicker.test.js` finds them.
 
+## Making it solid
+- `k.solid` draws a box and makes it solid. For everything else add the solid shape yourself: `k.block` (box), `k.post` (round),
+  `k.rail(from, to, y0, y1, thick)` (along a line). Cover what is seen, decorations too: shelves, rails, sacks, shafts.
+- Tops up to 36 cm above his feet are stepped onto. Things lower than his head, such as awnings, need a solid shape as well.
+- `tests/solid.test.js` sends a walker all round every object and says where he can get into it. Plants, soil, water and cloth
+  that sways are soft on purpose.
+- People in scenes follow their routes blindly: `tests/episode.test.js` checks that no route leads through a thing or a person.
+
 ## Setting up a map
 - `look.photo`: 'day', 'dusk' or 'rain'. The photographed sky takes on the color of `look.sky` and turns so that its sun
   stands where `look.dir` says the light comes from. Rain brings its own clouds.
